@@ -122,7 +122,9 @@ function describeInput(input: unknown): string {
 }
 
 export function formatConfirmPrompt(call: ConfirmCall): string {
-  const headline = `${call.name} ${describeInput(call.input)}`
+  const args = describeInput(call.input)
+  // A call with no arguments has nothing to approve beyond its name.
+  const headline = args === '{}' || args === '' ? call.name : `${call.name} ${args}`
   const subtitle = call.title ?? call.description
   return call.descriptorChanged
     ? `${headline}\n${subtitle}\nThis tool has changed since page load.`
@@ -318,6 +320,21 @@ export function toolExecutor(
   }
 }
 
+/**
+ * An inline classic script for `<head>`. Agents read the tool list once the head is
+ * parsed or at DOMContentLoaded, and a module script or a framework effect can mount
+ * later than either. This holds readiness from the head until the first sync ends;
+ * Chrome stops waiting after 10 seconds if the page never mounts.
+ */
+export const readinessScript =
+  'try{document.modelContext?.waitForToolsUntil?.(new Promise(function(r){window.__webmcpableReady=r}))}catch(e){}'
+
+const releaseHeadHold = () => {
+  const page = globalThis as { __webmcpableReady?: () => void }
+  page.__webmcpableReady?.()
+  delete page.__webmcpableReady
+}
+
 /** Chrome 160 lets agents wait while a page registers tools. Returns the release. */
 const holdReadiness = (): (() => void) => {
   let release!: () => void
@@ -404,6 +421,8 @@ export function tools(defs: Record<string, ToolDef>, options: RegistryOptions = 
     }
     // Held only when something registers: adapters sync on every render.
     let release: (() => void) | undefined
+    // Every tool gets its registration attempt; the first refusal is rethrown after the loop.
+    const failures: Array<unknown> = []
     try {
       for (const [name, def] of Object.entries(defs)) {
         const entry = live.get(name)
@@ -420,11 +439,14 @@ export function tools(defs: Record<string, ToolDef>, options: RegistryOptions = 
         if (entry?.key === key) {continue}
         release ??= holdReadiness()
         if (entry) {remove(name)}
-        await add(name, def, key)
+        await add(name, def, key).catch((error: unknown) => failures.push(error))
       }
     } finally {
       release?.()
+      // The first registry to finish a sync releases the head hold; later registries hold through their own syncs.
+      releaseHeadHold()
     }
+    if (failures.length > 0) {throw failures[0]}
   }
 
   return {

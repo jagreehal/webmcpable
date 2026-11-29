@@ -371,6 +371,12 @@ describe('the page-side confirm, bound to the call that runs', () => {
     ).toBe('update_shipping_address {"address":"PO Box 1"}\nAdd 2 coffees')
   })
 
+  it('leaves an empty argument list out of the prompt', () => {
+    expect(
+      formatConfirmPrompt({ description: 'Replace the pattern', descriptorChanged: false, input: {}, name: 'randomize' }),
+    ).toBe('randomize\nReplace the pattern')
+  })
+
   it('does not ask when confirm is false — `confirm: isProduction` must stay silent off it', async () => {
     const spy = vi.spyOn(window, 'confirm').mockReturnValue(false)
     const registry = tools({

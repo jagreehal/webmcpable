@@ -112,6 +112,22 @@ describe('scanSource', () => {
     expect(codes('  title: `Order ${id}`,')).toEqual(['dynamic-description'])
   })
 
+  it('ignores an interpolated description on an object that is not a tool', () => {
+    expect(codes("registerShortcut('1', go, { description: `Pattern ${n}` })")).toEqual([])
+  })
+
+  it('still flags an interpolated description on a tool object', () => {
+    expect(
+      codes(`
+        search: {
+          description: \`Search \${shop}\`,
+          execute: search,
+          annotations: { readOnlyHint: true },
+        }
+      `),
+    ).toContain('dynamic-description')
+  })
+
   it('accepts a description that is a plain string', () => {
     expect(codes("  description: 'Search the product catalogue',")).toEqual([])
   })
@@ -175,6 +191,20 @@ describe('scanSource', () => {
       `),
     ).not.toContain('unconditional-tool')
   })
+
+  it('accepts a tool that asks first with confirm, but not confirm: false', () => {
+    const tool = (confirm: string) => `
+      randomize: {
+        confirm: ${confirm},
+        description: 'Replace the pattern',
+        execute: randomize,
+      }
+    `
+    expect(codes(tool('true'))).not.toContain('unconditional-tool')
+    expect(codes(tool('(call) => ask(call)'))).not.toContain('unconditional-tool')
+    expect(codes(tool('false'))).toContain('unconditional-tool')
+  })
+
   it('flags navigating away inside a tool handler', () => {
     const [finding] = scan(`
       view_product: {

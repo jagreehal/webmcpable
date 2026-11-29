@@ -3,7 +3,7 @@ import * as z from 'zod'
 import { readInputSchema } from './schema'
 import { installTestModelContext } from './testing/index'
 import { modelContext } from './model-context'
-import { toolExecutor, tools, type InputSchema } from './tools'
+import { readinessScript, toolExecutor, tools, type InputSchema } from './tools'
 
 const names = async () => (await modelContext().getTools()).map((t) => t.name).sort()
 
@@ -85,6 +85,21 @@ describe('tools()', () => {
       await expect(hold.mock.calls[0]![0]).resolves.toBeUndefined()
     })
 
+    it('releases the head hold from readinessScript after the first sync', async () => {
+      const hold = spyOnHold()
+      new Function(readinessScript)()
+      expect(hold).toHaveBeenCalledTimes(1)
+      const headHold = hold.mock.calls[0]![0]
+      let released = false
+      void headHold.then(() => {released = true})
+
+      await tools({}).mount()
+      await Promise.resolve()
+
+      expect(released).toBe(true)
+      expect('__webmcpableReady' in window).toBe(false)
+    })
+
     it('stays quiet when nothing registers', async () => {
       const r = twoTools()
       await r.mount()
@@ -98,6 +113,7 @@ describe('tools()', () => {
       vi.spyOn(modelContext(), 'registerTool').mockRejectedValueOnce(new DOMException('no', 'InvalidStateError'))
       await expect(twoTools().mount()).rejects.toThrow('could not register "a"')
       await expect(hold.mock.calls[0]![0]).resolves.toBeUndefined()
+      expect(await names()).toEqual(['b'])
     })
 
     it('registers in a Chrome that lacks it, or refuses it', async () => {

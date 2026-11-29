@@ -221,6 +221,8 @@ export function installTestModelContext(): TestModelContext {
 
       registry.set(tool.name, registration)
       options?.signal?.addEventListener('abort', () => {
+        // A Tool belongs to one registration: a stale signal must not remove the tool registered under its name since.
+        if (registry.get(tool.name) !== registration) {return}
         registry.delete(tool.name)
         target.dispatchEvent(new Event('toolchange'))
       })

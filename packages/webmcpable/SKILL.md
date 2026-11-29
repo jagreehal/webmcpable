@@ -65,7 +65,9 @@ result. Chrome 160 and later hand it to the agent. Refusals and errors still
 return text, so say what went wrong there.
 
 The registry calls `waitForToolsUntil()` in Chrome 160 while it registers tools.
-You need to call it only for tools you register with `registerTool()`.
+You need to call it only for tools you register with `registerTool()`. If tools
+mount from a module script, after an `await`, or in a framework effect, inline
+`readinessScript` in `<head>` so agents wait for the first `mount()`.
 
 Only four annotations exist: `readOnlyHint`, `untrustedContentHint`,
 `consequentialHint`, and `debugging`. Set `untrustedContentHint` on any tool
