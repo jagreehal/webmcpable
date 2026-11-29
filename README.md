@@ -254,6 +254,19 @@ lacks the method, and when a sync registers no tools.
 Call `registry.revalidate()` after state changes. The framework adapters below
 call it for you as their framework updates.
 
+## Tell agents to wait for your tools
+
+Agents read a page's tools early: once `<head>` is parsed, or at `DOMContentLoaded`. A module script, a lazy route or a framework effect can register later than that. `mount()` and `revalidate()` already hold agents back while they register. To cover the gap before your code runs, put `readinessScript` inline in `<head>`; the first `mount()` releases it.
+
+```ts
+import { readinessScript } from 'webmcpable'
+
+// in your server-rendered or built HTML
+const head = `<script>${readinessScript}</script>`
+```
+
+A page that never mounts holds agents for at most Chrome's timeout, currently 10 seconds.
+
 ## Framework adapters
 
 ### React

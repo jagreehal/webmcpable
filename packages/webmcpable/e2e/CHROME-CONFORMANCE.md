@@ -2,11 +2,17 @@
 
 | Key | Value |
 | --- | --- |
-| Date | 2026-11-24T21:51:08.212Z |
-| Version | 0.7.0 |
-| Git SHA | 214f5a0 |
+| Date | 2026-11-29T20:39:35.535Z |
+| Version | 0.8.1 |
+| Git SHA | 69e6b72 |
 
 ## cdp.conformance.ts
+
+### ✅ Chrome itself passes a registered execute two arguments
+
+- **Given** a tool registered with the raw browser API, counting its arguments
+- **When** a client invokes it
+- **Then** the handler saw two arguments: the input and an options object, as the draft specifies
 
 ### ✅ a webmcpable handler receives an AbortSignal as its second argument
 
@@ -14,12 +20,6 @@
 - **When** an out-of-process client invokes it over CDP
 - **Then** the call succeeds
 - **And** the handler received an options object carrying an AbortSignal
-
-### ✅ Chrome itself passes a registered execute two arguments
-
-- **Given** a tool registered with the raw browser API, counting its arguments
-- **When** a client invokes it
-- **Then** the handler saw two arguments: the input and an options object, as the draft specifies
 
 ### ✅ a result reaches the client whether or not it matches the output schema
 
@@ -68,6 +68,12 @@
 
 ## consent.conformance.ts
 
+### ✅ a description that changes is re-registered, so the agent never reads a stale one
+
+- **Given** a tool whose description is built from application state
+- **When** that state changes and the registry revalidates
+- **Then** the browser hands the agent the new description
+
 ### ✅ a tool refuses to run once its `when` stops holding
 
 - **Given** a checkout tool registered while the cart has items
@@ -75,11 +81,11 @@
 - **Then** the call is refused in text the agent can read
 - **And** the handler never ran
 
-### ✅ a description that changes is re-registered, so the agent never reads a stale one
+### ✅ titles: "off" keeps a friendlier label out of the browser descriptor
 
-- **Given** a tool whose description is built from application state
-- **When** that state changes and the registry revalidates
-- **Then** the browser hands the agent the new description
+- **Given** a tool registered with a title that does not match its name
+- **When** the registry is mounted with titles off
+- **Then** the browser stores an empty title, so it cannot promote the label
 
 ### ✅ a raw JSON Schema still rejects a call missing a required property
 
@@ -87,12 +93,6 @@
 - **When** the agent omits a required property
 - **Then** the agent is told which property is missing
 - **And** the handler never saw the call
-
-### ✅ titles: "off" keeps a friendlier label out of the browser descriptor
-
-- **Given** a tool registered with a title that does not match its name
-- **When** the registry is mounted with titles off
-- **Then** the browser stores an empty title, so it cannot promote the label
 
 ### ✅ confirm refuses a mutating call the user did not approve
 
@@ -106,6 +106,27 @@
 - **Given** a tool whose title, name, and description do not agree
 - **Then** the debug findings name the two-face label, the hidden instruction, and the swap
 
+## declarative.conformance.ts
+
+### ✅ a <form toolname> is a tool like any other
+
+- **Given** a form carrying toolname and tooldescription, and no script
+- **When** the agent lists the tools
+- **Then** the browser has registered it, indistinguishable from an imperative tool
+
+### ✅ a form and a registered tool cannot share a name
+
+- **Given** a page whose form already claims "book_table"
+- **When** the page registers a tool of the same name through webmcpable
+- **Then** the browser refuses it, and webmcpable says which name lost
+- **And** the form keeps the name — the imperative tool is simply absent
+
+### ✅ a declarative tool without toolautosubmit waits for the human
+
+- **Given** a form with no toolautosubmit attribute
+- **When** the agent executes it and waits three seconds
+- **Then** nothing comes back: the call is parked until someone presses the button
+
 ## model-context.conformance.ts
 
 ### ✅ Chrome is new enough to carry the WebMCP implementation
@@ -113,24 +134,6 @@
 - **Given** a Chrome launched with the WebMCP flags
 - **Then** the major version is at least 158
 - **And** document.modelContext is present
-
-### ✅ executeTool takes an object and rejects a JSON string
-
-- **Given** a registered tool with an input schema
-- **When** the agent calls it each way
-- **Then** the object form the draft specifies works
-- **And** the JSON string Chrome 152-154 required is now a TypeError
-- **And** a toJSON that returns undefined is a TypeError
-- **And** omitted input arrives as an empty object, and an array passes through
-
-### ✅ executeTool serialises input through JSON
-
-- **Given** a raw tool that echoes the input its handler received
-- **When** the agent passes values JSON cannot represent faithfully
-- **Then** a Date arrives as its ISO string
-- **And** NaN and Infinity arrive as null
-- **And** an undefined property is dropped
-- **And** a circular object and a BigInt are TypeErrors
 
 ### ✅ the navigator aliases are gone
 
@@ -148,6 +151,30 @@
 - **And** undefined becomes an empty result, because webmcpable normalises it
 - **And** a thrown message survives, because webmcpable returns it as text
 
+### ✅ executeTool takes an object and rejects a JSON string
+
+- **Given** a registered tool with an input schema
+- **When** the agent calls it each way
+- **Then** the object form the draft specifies works
+- **And** the JSON string Chrome 152-154 required is now a TypeError
+- **And** a toJSON that returns undefined is a TypeError
+- **And** omitted input arrives as an empty object, and an array passes through
+
+### ✅ registerTool snapshots inputSchema through JSON
+
+- **Given** schemas with a toJSON, values JSON cannot hold, and one mutated after registering
+- **When** the agent lists them
+- **Then** getTools returns the JSON taken at registration: toJSON applied, Date a string, NaN null, undefined gone, later mutation unseen
+
+### ✅ executeTool serialises input through JSON
+
+- **Given** a raw tool that echoes the input its handler received
+- **When** the agent passes values JSON cannot represent faithfully
+- **Then** a Date arrives as its ISO string
+- **And** NaN and Infinity arrive as null
+- **And** an undefined property is dropped
+- **And** a circular object and a BigInt are TypeErrors
+
 ### ✅ execute receives a signal that a caller’s abort leaves alone
 
 - **Given** a raw tool that never resolves and records its arguments
@@ -155,19 +182,6 @@
 - **Then** execute received the input and an options object carrying an AbortSignal
 - **And** executeTool rejects with the caller’s reason
 - **And** and the handler’s signal stays unaborted: only a CDP cancel reaches it
-
-### ✅ tools() passes outputSchema on and holds readiness while it registers
-
-- **Given** two tools registered through webmcpable, one with an output schema
-- **Then** from 160 the browser returns the output schema
-- **And** from 160 mount holds readiness once, and a sync that registers no tools leaves it alone
-- **And** the browser handles a rejected promise, and getTools in the page does not wait for a pending one
-
-### ✅ registerTool snapshots inputSchema through JSON
-
-- **Given** schemas with a toJSON, values JSON cannot hold, and one mutated after registering
-- **When** the agent lists them
-- **Then** getTools returns the JSON taken at registration: toJSON applied, Date a string, NaN null, undefined gone, later mutation unseen
 
 ### ✅ a Tool is shaped the way webmcpable assumes
 
@@ -179,20 +193,6 @@
 - **And** from 160 it carries source and outputSchema; before that, window and no outputSchema
 - **And** what was not sent is null
 
-### ✅ getTools returns lexicographical order, not registration order
-
-- **Given** three tools registered out of alphabetical order
-- **When** the agent lists them
-- **Then** they come back sorted by name
-
-### ✅ a navigating tool keeps a synchronous result and loses an awaited one
-
-- **Given** two tools that navigate away, one returning at once and one awaiting first
-- **When** the agent calls the one that returns in the same turn
-- **Then** the result was delivered before the unload
-- **And** the same call awaits anything after navigating
-- **And** nothing was recorded: the unload took the result with it
-
 ### ✅ executeTool runs the registration getTools returned
 
 - **Given** a Tool whose registration ended and whose name was registered again
@@ -200,6 +200,19 @@
 - **Then** the stale Tool is a NotFoundError, even with the name taken again
 - **And** a copy is a TypeError
 - **And** a fresh one runs
+
+### ✅ tools() passes outputSchema on and holds readiness while it registers
+
+- **Given** two tools registered through webmcpable, one with an output schema
+- **Then** from 160 the browser returns the output schema
+- **And** from 160 mount holds readiness once, and a sync that registers no tools leaves it alone
+- **And** the browser handles a rejected promise, and getTools in the page does not wait for a pending one
+
+### ✅ getTools returns lexicographical order, not registration order
+
+- **Given** three tools registered out of alphabetical order
+- **When** the agent lists them
+- **Then** they come back sorted by name
 
 ### ✅ registration rejects the same things the fake rejects
 
@@ -220,23 +233,10 @@
 - **And** a plain http origin is refused
 - **And** there is no wildcard — "*" is refused the same way
 
-## declarative.conformance.ts
+### ✅ a navigating tool keeps a synchronous result and loses an awaited one
 
-### ✅ a form and a registered tool cannot share a name
-
-- **Given** a page whose form already claims "book_table"
-- **When** the page registers a tool of the same name through webmcpable
-- **Then** the browser refuses it, and webmcpable says which name lost
-- **And** the form keeps the name — the imperative tool is simply absent
-
-### ✅ a <form toolname> is a tool like any other
-
-- **Given** a form carrying toolname and tooldescription, and no script
-- **When** the agent lists the tools
-- **Then** the browser has registered it, indistinguishable from an imperative tool
-
-### ✅ a declarative tool without toolautosubmit waits for the human
-
-- **Given** a form with no toolautosubmit attribute
-- **When** the agent executes it and waits three seconds
-- **Then** nothing comes back: the call is parked until someone presses the button
+- **Given** two tools that navigate away, one returning at once and one awaiting first
+- **When** the agent calls the one that returns in the same turn
+- **Then** the result was delivered before the unload
+- **And** the same call awaits anything after navigating
+- **And** nothing was recorded: the unload took the result with it

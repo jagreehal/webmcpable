@@ -485,10 +485,12 @@ function scanToolObjects(
         })
       }
 
-      if (!members.has('when') && !/\breadOnlyHint\s*:\s*true/.test(body)) {
+      // `confirm` asks the person before every call, which is the safety `when` would add.
+      const confirms = members.has('confirm') && !/^\s*false\s*$/.test(members.get('confirm')!.value)
+      if (!members.has('when') && !confirms && !/\breadOnlyHint\s*:\s*true/.test(body)) {
         report({
           code: 'unconditional-tool',
-          fix: 'Add a `when` predicate, or mark the tool `readOnlyHint: true` if it changes no state, including the current view or tab.',
+          fix: 'Add a `when` predicate or `confirm`, or mark the tool `readOnlyHint: true` if it changes no state, including the current view or tab.',
           message: `"${name}" is always offered and has no \`when\` predicate — a loaded gun with no safety.`,
           severity: 'warning',
         })
@@ -537,6 +539,7 @@ export function scanSource(file: string, source: string): Array<Finding> {
     let match: RegExpExecArray | null
     while ((match = rule.pattern.exec(source)) !== null) {
       if (masked[match.index] !== source[match.index]) {continue}
+      if (rule.code === 'dynamic-description' && insideNonTool(masked, text, match.index)) {continue}
       const { column, line } = lineColumn(source, match.index)
       if (sourceLines[line - 1]?.includes(IGNORE_COMMENT)) {continue}
       findings.push({
@@ -552,6 +555,30 @@ export function scanSource(file: string, source: string): Array<Finding> {
   }
 
   return [...findings, ...scanToolObjects(file, source, masked, text)]
+}
+
+/**
+ * True when the object literal around `at` has no `execute` or `handler`, so
+ * its `description` labels something else: a keyboard shortcut, a menu item.
+ * A line with no object around it still counts, because a tool's members can
+ * be spread in from elsewhere.
+ */
+function insideNonTool(masked: string, text: string, at: number): boolean {
+  let depth = 0
+  for (let i = at - 1; i >= 0; i--) {
+    if (masked[i] === '}') {depth++}
+    else if (masked[i] === '{') {
+      if (depth > 0) {
+        depth--
+        continue
+      }
+      const close = closingBrace(masked, i)
+      if (close === undefined) {return false}
+      const members = topLevelMembers(masked.slice(i + 1, close), text.slice(i + 1, close))
+      return !members.has('execute') && !members.has('handler')
+    }
+  }
+  return false
 }
 
 export const ruleCodes = (): Array<string> => RULES.map((r) => r.code)

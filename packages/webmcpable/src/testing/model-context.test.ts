@@ -87,6 +87,17 @@ describe('installTestModelContext', () => {
     expect((await modelContext().getTools()).length).toBe(0)
   })
 
+  it('keeps a re-registered tool when the old registration’s signal aborts', async () => {
+    const first = new AbortController()
+    await modelContext().registerTool(tool('a', () => 'first'), { signal: first.signal })
+    first.abort()
+    await modelContext().registerTool(tool('a', () => 'second'))
+    first.abort()
+    first.signal.dispatchEvent(new Event('abort'))
+    const [t] = await modelContext().getTools()
+    expect(await modelContext().executeTool(t!, {})).toBe('second')
+  })
+
   it('takes input as an object and rejects a JSON string, like Chrome 155', async () => {
     await modelContext().registerTool(tool('a', () => 'ok'))
     const [t] = await modelContext().getTools()

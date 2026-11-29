@@ -1,4 +1,4 @@
-export { formatConfirmPrompt, invokeConfirm, tools } from './tools'
+export { formatConfirmPrompt, invokeConfirm, readinessScript, tools } from './tools'
 export type { ConfirmCall, InputSchema, Registry, RegistryOptions, ToolAnnotations, ToolDef } from './tools'
 export { toToolResult } from './result'
 export { isSupported } from './model-context'
