@@ -620,7 +620,7 @@ changes nothing — the second also skips `confirm`. The draft also defines
 `debugging`.
 
 `tools()` returns a **registry**. `mount` registers, `revalidate` re-evaluates
-every `when`, `unmount` aborts. A **tool** is a name, a description, an optional
+every `when`, `unmount` aborts, including a `mount` still in progress. A **tool** is a name, a description, an optional
 input schema, and an `execute` function. Add `outputSchema` (JSON Schema or a
 Standard Schema) to describe a successful result. Chrome 160 and later hand it to
 the agent. `webmcpable` does not validate results against it, and refusals and

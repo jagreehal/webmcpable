@@ -1,6 +1,6 @@
 import { act, render } from '@testing-library/react'
 import { StrictMode, useState } from 'react'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as z from 'zod'
 import { modelContext } from '../model-context'
 import { installTestModelContext } from '../testing/index'
@@ -43,6 +43,28 @@ describe('useTools', () => {
       </StrictMode>,
     )
     expect(await names()).toEqual(['search'])
+  })
+
+  // StrictMode's cleanup runs while the first mount is still registering.
+  it('survives StrictMode double-mounting with several tools, logging nothing', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    function App() {
+      useTools({
+        get_policy: { description: 'Read the policy', execute: () => 'policy' },
+        check: { description: 'Check the rows', execute: () => 'ok' },
+      })
+      return null
+    }
+    render(
+      <StrictMode>
+        <App />
+      </StrictMode>,
+    )
+    // Let the abandoned mount finish whatever it was still doing.
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(await names()).toEqual(['check', 'get_policy'])
+    expect(errors).not.toHaveBeenCalled()
+    errors.mockRestore()
   })
 
   it('revalidates `when` as state changes, with no manual call', async () => {

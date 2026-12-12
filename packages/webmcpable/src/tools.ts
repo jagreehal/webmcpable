@@ -360,6 +360,8 @@ export function tools(defs: Record<string, ToolDef>, options: RegistryOptions = 
   const live = new Map<string, { controller: AbortController; key: string }>()
   // First descriptor seen for each name, so confirm can flag a swap since load.
   const firstSeen = new Map<string, string>()
+  // Bumped by unmount(), so a sync still running from an earlier mount stops.
+  let generation = 0
 
   async function add(name: string, def: ToolDef, key: string) {
     const controller = new AbortController()
@@ -388,9 +390,12 @@ export function tools(defs: Record<string, ToolDef>, options: RegistryOptions = 
           ...(def.exposedTo && { exposedTo: def.exposedTo }),
         },
       )
-      if (!firstSeen.has(name)) {firstSeen.set(name, key)}
+      // unmount() may already have cleared firstSeen.
+      if (!controller.signal.aborted && !firstSeen.has(name)) {firstSeen.set(name, key)}
     } catch (error) {
       if (live.get(name)?.controller === controller) {live.delete(name)}
+      // remove() or unmount() withdrew it. Any other error still reports.
+      if (controller.signal.aborted && (error as { name?: unknown } | null)?.name === 'AbortError') {return}
       // Chrome refuses a name it already has with "Duplicate tool name" and
       // never says which one, and a `<form toolname>` is a claimant too.
       // Measured in e2e/declarative.conformance.ts.
@@ -410,6 +415,7 @@ export function tools(defs: Record<string, ToolDef>, options: RegistryOptions = 
     // Applications can ship one bundle to browsers with and without WebMCP.
     // A later revalidate() will register the tools if the API becomes available.
     if (typeof document === 'undefined' || !document.modelContext) {return}
+    const run = generation
     // A definition that is gone takes its registration with it, so an adapter
     // can hand over a changing set of tools without rebuilding the registry —
     // and losing what the user has already been offered.
@@ -425,10 +431,14 @@ export function tools(defs: Record<string, ToolDef>, options: RegistryOptions = 
     const failures: Array<unknown> = []
     try {
       for (const [name, def] of Object.entries(defs)) {
+        // when() and toJSONSchema() run app code that may call unmount().
+        if (run !== generation) {break}
+        const available = availability(def)
+        if (run !== generation) {break}
         const entry = live.get(name)
         // Only an outright `false` takes the tool away. A reason string keeps it
         // listed, so the agent can still call it and read the reason.
-        if (availability(def) === false) {
+        if (available === false) {
           if (entry) {remove(name)}
           continue
         }
@@ -436,6 +446,7 @@ export function tools(defs: Record<string, ToolDef>, options: RegistryOptions = 
         // the name changing. Reconciling on the name alone leaves the agent
         // reading the descriptor this tool had at mount time, forever.
         const key = descriptorKey(name, def, options.titles)
+        if (run !== generation) {break}
         if (entry?.key === key) {continue}
         release ??= holdReadiness()
         if (entry) {remove(name)}
@@ -453,6 +464,7 @@ export function tools(defs: Record<string, ToolDef>, options: RegistryOptions = 
     mount: sync,
     revalidate: sync,
     unmount() {
+      generation += 1
       // Copy first: `remove` deletes from `live` while we iterate it.
       // oxlint-disable-next-line no-useless-spread
       for (const name of [...live.keys()]) {remove(name)}

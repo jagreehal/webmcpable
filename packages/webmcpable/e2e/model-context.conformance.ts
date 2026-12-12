@@ -276,6 +276,8 @@ test('a Tool is shaped the way webmcpable assumes', async ({ page }, testInfo) =
       cloned,
       json: JSON.stringify(probe),
       outputSchema: probe.outputSchema,
+      // Stable 159 builds carry outputSchema already, so detect it, not the version.
+      outputSchemaSupported: 'outputSchema' in Object.getPrototypeOf(probe),
       schemaType: typeof probe.inputSchema,
       source: probe.source === window,
       spread: Object.keys({ ...probe }),
@@ -300,14 +302,16 @@ test('a Tool is shaped the way webmcpable assumes', async ({ page }, testInfo) =
   story.then('title defaults to an empty string')
   expect(tool.title).toBe('')
 
-  story.then('from 160 it carries source and outputSchema; before that, window and no outputSchema')
+  story.then('from 160 it carries source; before that, window')
   const is160 = tool.chrome >= 160
   expect(tool.source).toBe(is160)
   expect(tool.window).toBe(!is160)
-  expect(tool.outputSchema).toEqual(is160 ? { type: 'string' } : undefined)
+
+  story.then('a Chrome with outputSchema returns the one it was given')
+  expect(tool.outputSchema).toEqual(tool.outputSchemaSupported ? { type: 'string' } : undefined)
 
   story.then('what was not sent is null')
-  expect(tool.bare).toEqual([null, is160 ? null : undefined, null])
+  expect(tool.bare).toEqual([null, tool.outputSchemaSupported ? null : undefined, null])
 })
 
 test('tools() passes outputSchema on and holds readiness while it registers', async ({ page }, testInfo) => {
@@ -333,23 +337,22 @@ test('tools() passes outputSchema on and holds readiness while it registers', as
     const [a] = await mc.getTools()
     await new Promise((resolve) => setTimeout(resolve, 50))
     return {
-      chrome: Number(navigator.userAgent.match(/Chrome\/(\d+)/)?.[1] ?? 0),
       held: held.length,
       outputSchema: a.outputSchema,
+      outputSchemaSupported: 'outputSchema' in Object.getPrototypeOf(a),
+      waits: typeof native === 'function',
       result: await mc.executeTool(a, {}),
       unhandled,
     }
   })
-  const is160 = out.chrome >= 160
-
-  story.then('from 160 the browser returns the output schema')
+  story.then('a Chrome with outputSchema returns the output schema')
   expect(out.outputSchema).toEqual(
-    is160 ? { properties: { n: { type: 'number' } }, type: 'object' } : undefined,
+    out.outputSchemaSupported ? { properties: { n: { type: 'number' } }, type: 'object' } : undefined,
   )
   expect(out.result).toBe('{"n":1}')
 
-  story.then('from 160 mount holds readiness once, and a sync that registers no tools leaves it alone')
-  expect(out.held).toBe(is160 ? 1 : 0)
+  story.then('a Chrome with waitForToolsUntil holds readiness once per mount, and a sync that registers no tools leaves it alone')
+  expect(out.held).toBe(out.waits ? 1 : 0)
 
   story.then('the browser handles a rejected promise, and getTools in the page does not wait for a pending one')
   expect(out.unhandled).toBe(0)
@@ -427,6 +430,33 @@ test('registration rejects the same things the fake rejects', async ({ page }, t
 
   story.then('an untrustworthy exposedTo origin is a SecurityError')
   expect(errors.untrustedOrigin).toBe('SecurityError')
+})
+
+test('unmount during mount leaves no orphan and reports nothing, as StrictMode does', async ({ page }, testInfo) => {
+  story.init({ page }, testInfo)
+
+  story.given('a registry unmounted while its mount is still registering, then a second one mounted')
+  const out = await page.evaluate(async () => {
+    const defs = {
+      a: { description: 'First', execute: () => 'a' },
+      b: { description: 'Second', execute: () => 'b' },
+    }
+    const first = window.webmcpable.tools(defs)
+    const abandoned = first.mount().then(() => 'resolved', String)
+    first.unmount()
+    const second = window.webmcpable.tools(defs)
+    await second.mount()
+    return {
+      abandoned: await abandoned,
+      names: (await document.modelContext.getTools()).map((tool) => tool.name),
+    }
+  })
+
+  story.then('the abandoned mount neither collides with the remount nor reports the abort as a failure')
+  expect(out.abandoned).toBe('resolved')
+
+  story.then('each tool is registered once, by the remount')
+  expect(out.names).toEqual(['a', 'b'])
 })
 
 test('getTools returns lexicographical order, not registration order', async ({ page }, testInfo) => {
