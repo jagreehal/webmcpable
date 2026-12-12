@@ -201,6 +201,103 @@ describe('tools()', () => {
     expect(await names()).toEqual([])
   })
 
+  // React StrictMode mounts, unmounts and remounts before the first mount() has
+  // finished registering. The abandoned mount must not go on registering.
+  it('stops registering when unmounted during mount, so a remount does not collide', async () => {
+    const defs = { a: { description: 'a', execute: () => 'a' }, b: { description: 'b', execute: () => 'b' } }
+    const first = tools(defs)
+    const abandoned = first.mount()
+    first.unmount()
+    const second = tools(defs)
+    await second.mount()
+    await expect(abandoned).resolves.toBeUndefined()
+    expect(await names()).toEqual(['a', 'b'])
+  })
+
+  // Chrome rejects an in-flight registerTool() with the signal's AbortError when
+  // unmount() aborts it. That is the unmount working, not a failed registration.
+  it('does not report a registration that unmount aborted as a failure', async () => {
+    const context = modelContext()
+    const register = context.registerTool.bind(context)
+    vi.spyOn(context, 'registerTool').mockImplementation(async (tool, options) => {
+      await Promise.resolve()
+      if (options?.signal?.aborted) {throw options.signal.reason}
+      return register(tool, options)
+    })
+    const r = tools({ a: { description: 'a', execute: () => 'a' } })
+    const mounting = r.mount()
+    r.unmount()
+    await expect(mounting).resolves.toBeUndefined()
+    expect(await names()).toEqual([])
+  })
+
+  it('preserves a duplicate-name rejection that precedes unmount', async () => {
+    const defs = { a: { description: 'a', execute: () => 'a' } }
+    await tools(defs).mount()
+    const registry = tools(defs)
+    const mounting = registry.mount()
+    registry.unmount()
+    await expect(mounting).rejects.toThrow(/could not register "a"/)
+  })
+
+  it('does not restore the old confirmation baseline after unmount', async () => {
+    const defs = { a: { description: 'old', execute: () => 'a' } }
+    const confirm = vi.fn(() => true)
+    const registry = tools(defs, { confirm })
+    const mounting = registry.mount()
+    registry.unmount()
+    await mounting
+
+    defs.a.description = 'new'
+    await registry.mount()
+    const [tool] = await modelContext().getTools()
+    await modelContext().executeTool(tool!, {})
+    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ descriptorChanged: false }))
+  })
+
+  it('does not register a tool when its availability callback unmounts the registry', async () => {
+    const registry = tools({
+      a: {
+        description: 'a',
+        execute: () => 'a',
+        when: () => {
+          registry.unmount()
+          return true
+        },
+      },
+    })
+
+    await registry.mount()
+    expect(await names()).toEqual([])
+  })
+
+  it('does not evaluate remaining availability callbacks after unmount', async () => {
+    const when = vi.fn(() => true)
+    const registry = tools({
+      a: { description: 'a', execute: () => 'a' },
+      b: { description: 'b', execute: () => 'b', when },
+    })
+
+    const mounting = registry.mount()
+    registry.unmount()
+    await mounting
+
+    expect(when).not.toHaveBeenCalled()
+  })
+
+  it('does not register after schema conversion unmounts the registry', async () => {
+    const input = {
+      toJSONSchema: vi.fn(() => ({ type: 'object' })).mockImplementationOnce(() => {
+        registry.unmount()
+        return { type: 'object' }
+      }),
+    }
+    const registry = tools({ a: { description: 'a', execute: () => 'a', input } })
+
+    await registry.mount()
+    expect(await names()).toEqual([])
+  })
+
   it('derives an input schema from a Standard Schema', async () => {
     const r = tools({
       search: {

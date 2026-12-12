@@ -31,7 +31,7 @@ await registry.mount()
 ```
 
 `mount()` registers, `revalidate()` re-evaluates every `when`, `unmount()`
-aborts. All three no-op when the browser has no `document.modelContext`, so this
+aborts, including a `mount()` still in progress. All three no-op when the browser has no `document.modelContext`, so this
 is safe to ship to every browser.
 
 `confirm` on a tool asks before that one runs, whatever the registry says — put
