@@ -100,4 +100,10 @@ describe('localTools()', () => {
     await expect(byName(tools, 'write').execute({})).resolves.toBe('write was not confirmed.')
     expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ name: 'write' }))
   })
+
+  it('keeps the required fields it was built with when the exposed schema is edited', async () => {
+    const [tool] = localTools({ search: { description: 'Search', input: { type: 'object', required: ['q'] }, execute: () => 'ok' } })
+    ;(tool!.inputSchema.required as Array<string>).push('page')
+    await expect(tool!.execute({ q: 'hi' })).resolves.toBe('ok')
+  })
 })

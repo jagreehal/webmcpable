@@ -64,6 +64,13 @@ describe('installTestModelContext', () => {
     ).rejects.toBeInstanceOf(TypeError)
   })
 
+  it('rejects a schema JSON turns into nothing, such as a function, like Chrome', async () => {
+    const inputSchema = Object.assign(() => 'not a schema', { type: 'object' })
+    await expect(
+      modelContext().registerTool({ ...tool('a', () => 'ok'), inputSchema }),
+    ).rejects.toThrow("Failed to execute 'registerTool' on 'ModelContext': invalid input schema: toJSON() returns undefined")
+  })
+
   it('rejects an untrustworthy exposed origin', async () => {
     await expect(
       modelContext().registerTool(tool('a', () => 'ok'), { exposedTo: ['http://example.com'] }),

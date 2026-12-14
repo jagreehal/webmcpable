@@ -1,4 +1,4 @@
-import { toJsonSchema, toolExecutor, type RegistryOptions, type ToolDef } from './tools'
+import { serializedJsonSchema, toolExecutor, type RegistryOptions, type ToolDef } from './tools'
 
 /**
  * A tool in the shape Chrome's Prompt API takes:
@@ -46,12 +46,13 @@ export function localTools(
     // The Prompt API hands `execute` the arguments and nothing else, and a
     // session has no registration to bind a lifetime to, so `toolExecutor`'s
     // own never-aborting fallback is exactly right here.
-    const execute = toolExecutor(name, def, options)
+    const inputSchema = serializedJsonSchema(def.input)
+    const execute = toolExecutor(name, def, options, undefined, undefined, inputSchema)
     return [
       {
         description: def.description,
         execute: (input: unknown) => execute(input),
-        inputSchema: toJsonSchema(def.input),
+        inputSchema,
         name,
       },
     ]
