@@ -22,6 +22,7 @@ describe('tools()', () => {
 
   it('does nothing when WebMCP is unavailable', async () => {
     delete (document as { modelContext?: unknown }).modelContext
+    delete (window as { toolManager?: unknown }).toolManager
     const r = tools({ a: { description: 'a', execute: () => 'a' } })
 
     await expect(r.mount()).resolves.toBeUndefined()
@@ -59,8 +60,7 @@ describe('tools()', () => {
   })
 
   describe('waitForToolsUntil', () => {
-    const spyOnHold = () =>
-      vi.spyOn(modelContext() as Required<Pick<WebMCP.ModelContext, 'waitForToolsUntil'>>, 'waitForToolsUntil')
+    const spyOnHold = () => vi.spyOn(window.toolManager!, 'waitForToolsUntil')
     const twoTools = () =>
       tools({
         a: { description: 'a', execute: () => 'a' },
@@ -118,8 +118,7 @@ describe('tools()', () => {
     })
 
     it('registers in a Chrome that lacks it, or refuses it', async () => {
-      const context = modelContext() as { waitForToolsUntil?: unknown }
-      delete context.waitForToolsUntil
+      delete (window.toolManager as { waitForToolsUntil?: unknown }).waitForToolsUntil
       await twoTools().mount()
       expect(await names()).toEqual(['a', 'b'])
 
@@ -129,6 +128,29 @@ describe('tools()', () => {
       })
       await twoTools().mount()
       expect(await names()).toEqual(['a', 'b'])
+    })
+  })
+
+  describe('registration API', () => {
+    it('registers through window.toolManager in the draft shape', async () => {
+      const registerTool = vi.spyOn(window.toolManager!, 'registerTool')
+      await tools({ a: { description: 'a', execute: () => 'a', title: 'A' } }).mount()
+      expect(registerTool.mock.calls[0]![0]).toMatchObject({
+        name: 'a',
+        naturalLanguageProperties: { description: 'a', inputSchema: { properties: {}, type: 'object' }, outputSchema: {}, title: 'A' },
+      })
+      expect(await names()).toEqual(['a'])
+    })
+
+    it('falls back to document.modelContext in a Chrome without toolManager', async () => {
+      delete (window as { toolManager?: unknown }).toolManager
+      const registerTool = vi.spyOn(modelContext(), 'registerTool')
+      const hold = vi.spyOn(modelContext() as Required<Pick<WebMCP.ModelContext, 'waitForToolsUntil'>>, 'waitForToolsUntil')
+      await tools({ a: { description: 'a', execute: () => 'a' } }).mount()
+      expect(registerTool.mock.calls[0]![0]).toMatchObject({ description: 'a', name: 'a' })
+      expect(registerTool.mock.calls[0]![0]).not.toHaveProperty('outputSchema')
+      expect(hold).toHaveBeenCalledTimes(1)
+      expect(await names()).toEqual(['a'])
     })
   })
 

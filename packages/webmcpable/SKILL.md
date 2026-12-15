@@ -1,6 +1,6 @@
 ---
 name: webmcpable
-description: Write WebMCP tools with webmcpable so an AI agent can drive a web app. Covers tool definitions, `when` gating, result shapes, framework adapters, the on-device Prompt API via `webmcpable/local`, and testing without a supporting browser, in Node or end-to-end in Playwright. Use when adding, reviewing, or debugging `document.modelContext`, `tools()`, `useTools()`, `effectTools()`, `localTools()`, or anything WebMCP in a browser app — including what an agent sees over CDP (`agent-browser webmcp list|invoke`).
+description: Write WebMCP tools with webmcpable so an AI agent can drive a web app. Covers tool definitions, `when` gating, result shapes, framework adapters, the on-device Prompt API via `webmcpable/local`, and testing without a supporting browser, in Node or end-to-end in Playwright. Use when adding, reviewing, or debugging `window.toolManager`, `document.modelContext`, `tools()`, `useTools()`, `effectTools()`, `localTools()`, or anything WebMCP in a browser app, including what an agent sees over CDP (`agent-browser webmcp list|invoke`).
 ---
 
 # webmcpable
@@ -31,7 +31,7 @@ await registry.mount()
 ```
 
 `mount()` registers, `revalidate()` re-evaluates every `when`, `unmount()`
-aborts, including a `mount()` still in progress. All three no-op when the browser has no `document.modelContext`, so this
+aborts, including a `mount()` still in progress. All three no-op when the browser has neither `window.toolManager` nor `document.modelContext`, so this
 is safe to ship to every browser.
 
 `confirm` on a tool asks before that one runs, whatever the registry says — put
@@ -73,6 +73,12 @@ The registry calls `waitForToolsUntil()` in Chrome 160 while it registers tools.
 You need to call it only for tools you register with `registerTool()`. If tools
 mount from a module script, after an `await`, or in a framework effect, inline
 `readinessScript` in `<head>` so agents wait for the first `mount()`.
+
+Chrome 161 registers tools through `window.toolManager`, and the registry uses
+it when present. A tool's title, description, schemas and annotations go in
+`naturalLanguageProperties`, and a tool without `outputSchema` sends `{}`. Older
+Chrome registers through `document.modelContext`. Discovery and `executeTool()`
+stay on `document.modelContext` in both.
 
 Only four annotations exist: `readOnlyHint`, `untrustedContentHint`,
 `consequentialHint`, and `debugging`. Set `untrustedContentHint` on any tool

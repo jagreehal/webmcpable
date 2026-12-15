@@ -245,13 +245,43 @@ export function installTestModelContext(): TestModelContext {
     },
   }
 
+  // Chrome 161's `window.toolManager`: the draft's registration API, sharing one tool list with modelContext.
+  const toolManager = {
+    addEventListener: target.addEventListener.bind(target),
+    dispatchEvent: target.dispatchEvent.bind(target),
+    async registerTool(
+      tool: Pick<Entry, 'execute' | 'name'> & { naturalLanguageProperties?: Omit<Entry, 'execute' | 'name'> },
+      options?: RegisterOptions,
+    ) {
+      const properties = tool.naturalLanguageProperties
+      for (const member of ['description', 'inputSchema', 'outputSchema'] as const) {
+        // Measured in Chrome 161: all three are required WebIDL members.
+        if (properties && properties[member] === undefined) {
+          throw new TypeError(
+            `Failed to execute 'registerTool' on 'ToolManager': Failed to read the 'naturalLanguageProperties' property from 'ToolManagerTool': Failed to read the '${member}' property from 'NaturalLanguageProperties': Required member is undefined.`,
+          )
+        }
+      }
+      return modelContext.registerTool(
+        { description: '', ...properties, execute: tool.execute, name: tool.name },
+        options,
+      )
+    },
+    removeEventListener: target.removeEventListener.bind(target),
+    waitForToolsUntil: modelContext.waitForToolsUntil,
+  }
+
+  const previousManager = Object.getOwnPropertyDescriptor(window, 'toolManager')
   Object.defineProperty(document, 'modelContext', { configurable: true, value: modelContext })
+  Object.defineProperty(window, 'toolManager', { configurable: true, value: toolManager })
 
   return {
     calls,
     uninstall() {
       if (previous) {Object.defineProperty(document, 'modelContext', previous)}
       else {delete (document as { modelContext?: unknown }).modelContext}
+      if (previousManager) {Object.defineProperty(window, 'toolManager', previousManager)}
+      else {delete (window as { toolManager?: unknown }).toolManager}
     },
   }
 }

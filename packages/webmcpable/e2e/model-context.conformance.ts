@@ -320,9 +320,11 @@ test('tools() passes outputSchema on and holds readiness while it registers', as
   story.given('two tools registered through webmcpable, one with an output schema')
   const out = await page.evaluate(async () => {
     const mc = document.modelContext
+    // Chrome 161 holds readiness on the draft's toolManager; 160 and earlier on modelContext.
+    const host: { waitForToolsUntil?: (promise: Promise<unknown>) => void } = window.toolManager ?? mc
     const held: Array<Promise<unknown>> = []
-    const native = mc.waitForToolsUntil
-    if (native) {mc.waitForToolsUntil = (promise) => { held.push(promise); native.call(mc, promise) }}
+    const native = host.waitForToolsUntil
+    if (native) {host.waitForToolsUntil = (promise) => { held.push(promise); native.call(host, promise) }}
     let unhandled = 0
     addEventListener('unhandledrejection', () => unhandled++)
     const registry = window.webmcpable.tools({
@@ -332,8 +334,8 @@ test('tools() passes outputSchema on and holds readiness while it registers', as
     await registry.mount()
     await registry.revalidate()
     await Promise.all(held)
-    native?.call(mc, Promise.reject(new Error('late')))
-    native?.call(mc, new Promise(() => {}))
+    native?.call(host, Promise.reject(new Error('late')))
+    native?.call(host, new Promise(() => {}))
     const [a] = await mc.getTools()
     await new Promise((resolve) => setTimeout(resolve, 50))
     return {

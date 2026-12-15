@@ -13,6 +13,10 @@ export function modelContext(): WebMCP.ModelContext {
   return value
 }
 
+/** `window.toolManager`, where the draft and Chrome 161 register tools. */
+export const toolManager = (): WebMCP.ToolManager | undefined =>
+  typeof window === 'undefined' ? undefined : window.toolManager
+
 /** True when the page can register tools at all. */
 export const isSupported = (): boolean =>
-  typeof document !== 'undefined' && Boolean(document.modelContext)
+  typeof document !== 'undefined' && Boolean(toolManager() ?? document.modelContext)
