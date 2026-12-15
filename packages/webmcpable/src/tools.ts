@@ -1,11 +1,16 @@
-import type { StandardSchemaV1 } from '@standard-schema/spec'
+import type { StandardJSONSchemaV1, StandardSchemaV1 } from '@standard-schema/spec'
 import { modelContext } from './model-context'
 import { toToolResult } from './result'
 
-/** Anything we can turn into a JSON Schema: a Standard Schema, or JSON Schema itself. */
-export type InputSchema = StandardSchemaV1 | Record<string, unknown>
+/** Anything we can turn into a JSON Schema: a Standard Schema, a Standard JSON Schema, or JSON Schema itself. */
+export type InputSchema = StandardSchemaV1 | StandardJSONSchemaV1 | Record<string, unknown>
 
-type Infer<S> = S extends StandardSchemaV1 ? StandardSchemaV1.InferOutput<S> : Record<string, unknown>
+type Infer<S> = S extends StandardSchemaV1
+  ? StandardSchemaV1.InferOutput<S>
+  : S extends StandardJSONSchemaV1
+    ? // No validator runs, so execute gets the input as sent.
+      StandardJSONSchemaV1.InferInput<S>
+    : Record<string, unknown>
 
 /** The four annotations the W3C draft defines. */
 export type ToolAnnotations = {
@@ -143,43 +148,69 @@ export async function invokeConfirm(
   return false
 }
 
-const isStandardSchema = (s: unknown): s is StandardSchemaV1 =>
-  typeof s === 'object' && s !== null && '~standard' in s
+// An Effect schema is a function carrying `~standard`, so an object check alone misses it.
+const isStandardSchema = (s: unknown): s is StandardSchemaV1 | StandardJSONSchemaV1 =>
+  (typeof s === 'object' || typeof s === 'function') && s !== null && '~standard' in s
 
-export function toJsonSchema(input: InputSchema | undefined): Record<string, unknown> {
+/** Standard Schema's validator, when the schema has one: Standard JSON Schema alone doesn't require it. */
+const standardValidator = (s: unknown): StandardSchemaV1 | undefined =>
+  isStandardSchema(s) && typeof (s['~standard'] as Partial<StandardSchemaV1.Props>).validate === 'function' ? (s as StandardSchemaV1) : undefined
+
+/** The Standard JSON Schema interface (standardschema.dev/json-schema): Effect has only this; zod and arktype also have methods. */
+const standardJsonSchema = (s: StandardSchemaV1 | StandardJSONSchemaV1): Partial<StandardJSONSchemaV1.Converter> | undefined =>
+  (s['~standard'] as Partial<StandardJSONSchemaV1.Props>).jsonSchema
+
+/** The JSON Schema a schema describes. `direction` picks the input or output side of a schema that transforms. */
+export function toJsonSchema(input: InputSchema | undefined, direction: 'input' | 'output' = 'input'): Record<string, unknown> {
   if (!input) {return { properties: {}, type: 'object' }}
-  // zod v4 exposes toJSONSchema(); arktype exposes toJsonSchema(). Duck-typing
+  // Standard JSON Schema first: it knows which side of a transform it describes,
+  // and zod's toJSONSchema() throws on a transform such as z.string().transform(Number).
+  const converter = isStandardSchema(input) ? standardJsonSchema(input) : undefined
+  const convert = converter?.[direction]
+  // Called on its converter, since an implementation may use `this`.
+  if (typeof convert === 'function') {return convert.call(converter, { target: 'draft-2020-12' })}
+  // Older zod 4 exposes toJSONSchema(); arktype exposes toJsonSchema(). Duck-typing
   // both keeps this package dependency-free.
   const candidate = input as { toJSONSchema?: () => object; toJsonSchema?: () => object }
   if (typeof candidate.toJSONSchema === 'function') {return candidate.toJSONSchema() as Record<string, unknown>}
   if (typeof candidate.toJsonSchema === 'function') {return candidate.toJsonSchema() as Record<string, unknown>}
   if (isStandardSchema(input)) {
     throw new TypeError(
-      `Cannot derive a JSON Schema from "${input['~standard'].vendor}". Pass a JSON Schema object as \`input\` instead.`,
+      `Cannot derive a JSON Schema from "${input['~standard'].vendor}": it implements neither Standard JSON Schema nor toJSONSchema(). Pass a JSON Schema object as \`input\` instead.`,
     )
   }
   return input as Record<string, unknown>
 }
 
-async function validate(schema: InputSchema | undefined, value: unknown) {
+/**
+ * The JSON Schema as the browser reads it. Registration, the required check and
+ * the descriptor key share this one serialization, so a stateful toJSON() gives
+ * them all the same schema.
+ */
+export function serializedJsonSchema(input: InputSchema | undefined, direction: 'input' | 'output' = 'input'): Record<string, unknown> {
+  const schema = toJsonSchema(input, direction)
+  const json = JSON.stringify(schema) as string | undefined
+  if (json === undefined) {throw new TypeError('The JSON Schema serializes to nothing: JSON.stringify() returned undefined.')}
+  return JSON.parse(json) as Record<string, unknown>
+}
+
+async function validate(schema: InputSchema | undefined, value: unknown, required: unknown) {
   if (!schema) {return { value }}
-  if (!isStandardSchema(schema)) {
-    // A raw JSON Schema is a description, not a validator — nothing here parses
-    // it. Checking the top-level `required` list covers the failure that
-    // actually bites: a handler dereferencing a property the agent omitted.
-    // Top-level `required` only. Use a Standard Schema (zod, arktype, valibot)
-    // when nested or format validation matters.
-    const required = (schema as { required?: unknown }).required
+  const validator = standardValidator(schema)
+  if (!validator) {
+    // Raw JSON Schema, or a schema with only Standard JSON Schema: check the
+    // top-level `required` list, so a handler can read every field it declared.
+    // Use a Standard Schema (zod, arktype, valibot) for nested or format validation.
     if (Array.isArray(required)) {
       const record = (typeof value === 'object' && value !== null ? value : {}) as Record<string, unknown>
-      const missing = required.filter((key) => typeof key === 'string' && record[key] === undefined)
+      const missing = required.filter((key) => typeof key === 'string' && (!Object.hasOwn(record, key) || record[key] === undefined))
       if (missing.length > 0) {
         return { error: `Invalid input — missing required: ${missing.join(', ')}` }
       }
     }
     return { value }
   }
-  const result = await schema['~standard'].validate(value)
+  const result = await validator['~standard'].validate(value)
   if (result.issues) {
     const detail = result.issues
       .map((i) => `${i.path?.map((p) => (typeof p === 'object' ? p.key : p)).join('.') ?? ''}: ${i.message}`)
@@ -230,13 +261,15 @@ export const descriptorKey = (
   name: string,
   def: ToolDef,
   titles?: RegistryOptions['titles'],
+  inputSchema: Record<string, unknown> = serializedJsonSchema(def.input),
+  outputSchema: Record<string, unknown> | undefined = def.outputSchema && serializedJsonSchema(def.outputSchema, 'output'),
 ): string =>
   JSON.stringify([
     name,
     effectiveTitle(def, titles),
     def.description,
-    toJsonSchema(def.input),
-    def.outputSchema && toJsonSchema(def.outputSchema),
+    inputSchema,
+    outputSchema,
     def.annotations,
     def.exposedTo,
   ])
@@ -264,15 +297,19 @@ export function toolExecutor(
    * receives this alone. Measured in e2e/cdp.conformance.ts.
    */
   fallbackSignal: AbortSignal = neverAborts(),
+  /** The serialized JSON Schema registered for this tool, so the required check matches what the agent was shown. */
+  inputSchema: Record<string, unknown> = serializedJsonSchema(def.input),
 ): (input: unknown, callOptions?: { signal: AbortSignal }) => Promise<string> {
   const title = effectiveTitle(def, options.titles)
+  // A copy, so edits to an exposed inputSchema (localTools returns it) leave this check alone.
+  const required = Array.isArray(inputSchema.required) ? [...inputSchema.required] : undefined
   const resolve = async (raw: unknown, callOptions?: { signal: AbortSignal }) => {
     const call = {
       signal: callOptions?.signal
         ? AbortSignal.any([callOptions.signal, fallbackSignal])
         : fallbackSignal,
     }
-    const parsed = await validate(def.input, raw)
+    const parsed = await validate(def.input, raw, required)
     // Chrome discards thrown messages, so a validation failure has to be
     // *returned* as text or the agent learns nothing.
     if ('error' in parsed) {return parsed.error}
@@ -363,7 +400,7 @@ export function tools(defs: Record<string, ToolDef>, options: RegistryOptions = 
   // Bumped by unmount(), so a sync still running from an earlier mount stops.
   let generation = 0
 
-  async function add(name: string, def: ToolDef, key: string) {
+  async function add(name: string, def: ToolDef, key: string, inputSchema: Record<string, unknown>, outputSchema: Record<string, unknown> | undefined) {
     const controller = new AbortController()
     live.set(name, { controller, key })
     try {
@@ -373,8 +410,8 @@ export function tools(defs: Record<string, ToolDef>, options: RegistryOptions = 
           description: def.description,
           name,
           ...(title !== undefined && { title }),
-          inputSchema: toJsonSchema(def.input),
-          ...(def.outputSchema && { outputSchema: toJsonSchema(def.outputSchema) }),
+          inputSchema,
+          ...(outputSchema && { outputSchema }),
           ...(def.annotations && { annotations: def.annotations }),
           execute: toolExecutor(
             name,
@@ -383,6 +420,7 @@ export function tools(defs: Record<string, ToolDef>, options: RegistryOptions = 
             () => firstSeen.get(name) !== descriptorKey(name, def, options.titles),
             // Aborts when the tool is unregistered or the registry unmounts.
             controller.signal,
+            inputSchema,
           ),
         } as WebMCP.ModelContextTool,
         {
@@ -445,12 +483,23 @@ export function tools(defs: Record<string, ToolDef>, options: RegistryOptions = 
         // A description or schema built from application state can change without
         // the name changing. Reconciling on the name alone leaves the agent
         // reading the descriptor this tool had at mount time, forever.
-        const key = descriptorKey(name, def, options.titles)
+        let inputSchema: Record<string, unknown>
+        let outputSchema: Record<string, unknown> | undefined
+        let key: string
+        try {
+          inputSchema = serializedJsonSchema(def.input)
+          outputSchema = def.outputSchema && serializedJsonSchema(def.outputSchema, 'output')
+          key = descriptorKey(name, def, options.titles, inputSchema, outputSchema)
+        } catch (error) {
+          // Reported after the loop, like a refused registration, so the other tools still register.
+          failures.push(error)
+          continue
+        }
         if (run !== generation) {break}
         if (entry?.key === key) {continue}
         release ??= holdReadiness()
         if (entry) {remove(name)}
-        await add(name, def, key).catch((error: unknown) => failures.push(error))
+        await add(name, def, key, inputSchema, outputSchema).catch((error: unknown) => failures.push(error))
       }
     } finally {
       release?.()

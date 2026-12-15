@@ -40,9 +40,14 @@ it on `delete_account` rather than on every mutation. It wins over
 `{ name, input, result, ms }`, where `result` is the string the agent got,
 refusals included, for logging an agent's traffic in production.
 
-`input` takes Zod 4, ArkType, or raw JSON Schema (passed through unvalidated).
-Standard Schema alone cannot produce the JSON Schema registration needs — convert
-Valibot with `@valibot/to-json-schema` and pass the result.
+`input` takes Zod 4, ArkType, any Standard JSON Schema (such as Effect via
+`Schema.toStandardJSONSchemaV1(Schema.toStandardSchemaV1(...))`), or raw JSON
+Schema. A schema that also implements Standard Schema validates the input, and
+`execute` gets the decoded value. Raw JSON Schema, and a schema with only
+Standard JSON Schema, get a check of top-level `required` fields, and `execute`
+gets the arguments as sent. Standard Schema alone cannot produce the JSON Schema
+registration needs, so convert Valibot with `@valibot/to-json-schema` and pass
+the result.
 
 ## What the browser does that you would not expect
 

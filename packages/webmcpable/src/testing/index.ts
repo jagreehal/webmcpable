@@ -50,11 +50,19 @@ const normaliseAnnotations = (annotations: Record<string, unknown>) => ({
 
 /** Chrome snapshots a schema as JSON at registration, so `toJSON` and later mutation both resolve then. */
 const schemaJson = (tool: Entry, member: 'inputSchema' | 'outputSchema'): string | undefined => {
+  let json: string | undefined
   try {
-    return JSON.stringify(tool[member])
+    json = JSON.stringify(tool[member])
   } catch {
     throw new TypeError(`Tool ${member} must be JSON-serializable`)
   }
+  // Measured in Chrome: it refuses a schema that serializes to nothing, such as a function.
+  if (json === undefined && tool[member] !== undefined) {
+    throw new TypeError(
+      `Failed to execute 'registerTool' on 'ModelContext': invalid ${member === 'inputSchema' ? 'input' : 'output'} schema: toJSON() returns undefined`,
+    )
+  }
+  return json
 }
 
 const parseSchema = (json: string | undefined): object | null =>

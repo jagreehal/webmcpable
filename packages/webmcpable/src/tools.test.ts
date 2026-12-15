@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { Schema } from 'effect'
 import * as z from 'zod'
 import { readInputSchema } from './schema'
 import { installTestModelContext } from './testing/index'
@@ -449,5 +450,193 @@ describe('the options argument the platform does not pass', () => {
     await run({}, { signal: new AbortController().signal })
     registration.abort()
     expect(seen[1]!.aborted).toBe(true)
+  })
+})
+
+describe('a schema with Standard JSON Schema and no toJSONSchema(), such as Effect', () => {
+  beforeEach(() => installTestModelContext())
+
+  // An Effect schema is a function: handed to the browser as it is, JSON.stringify gives nothing and Chrome refuses the tool.
+  const Order = Schema.toStandardJSONSchemaV1(Schema.toStandardSchemaV1(Schema.Struct({ sku: Schema.String })))
+
+  it('registers the JSON Schema it describes, and validates input with it', async () => {
+    const r = tools({ order: { description: 'Order one item', input: Order, execute: ({ sku }) => `ordered ${sku}` } })
+    await r.mount()
+
+    const [tool] = await modelContext().getTools()
+    expect(readInputSchema(tool?.inputSchema)).toMatchObject({ type: 'object', properties: { sku: { type: 'string' } }, required: ['sku'] })
+    await expect(modelContext().executeTool(tool!, { sku: 'A1' })).resolves.toBe('ordered A1')
+    await expect(modelContext().executeTool(tool!, {})).resolves.toContain('Invalid input')
+  })
+
+  it('reads the output side for outputSchema', async () => {
+    const NumberFromString = Schema.toStandardJSONSchemaV1(Schema.toStandardSchemaV1(Schema.Struct({ n: Schema.NumberFromString })))
+    const r = tools({ count: { description: 'Count', outputSchema: NumberFromString, execute: () => ({ n: 1 }) } })
+    await r.mount()
+
+    const [tool] = await modelContext().getTools()
+    // The output side is the decoded number; the input side would be a string.
+    expect(readInputSchema(tool?.outputSchema)).toMatchObject({ properties: { n: { anyOf: expect.arrayContaining([expect.objectContaining({ type: 'number' })]) } } })
+  })
+})
+
+describe('a transforming Zod schema with Standard JSON Schema', () => {
+  beforeEach(() => installTestModelContext())
+
+  it('advertises the string input and passes the decoded number to execute', async () => {
+    const input = z.object({ n: z.string().transform(Number) })
+    const registry = tools({ count: { description: 'Count', input, execute: ({ n }) => String(n + 1) } })
+    await registry.mount()
+
+    const [tool] = await modelContext().getTools()
+    expect(readInputSchema(tool?.inputSchema)).toMatchObject({ properties: { n: { type: 'string' } } })
+    await expect(modelContext().executeTool(tool!, { n: '2' })).resolves.toBe('3')
+  })
+})
+
+describe('a schema that implements only Standard JSON Schema', () => {
+  beforeEach(() => installTestModelContext())
+
+  const jsonSchema = () => ({ type: 'object', properties: { q: { type: 'string' } }, required: ['q'] })
+  // No validate: that is Standard Schema, a separate interface this schema doesn't implement.
+  const input = { '~standard': { version: 1, vendor: 'describe-only', jsonSchema: { input: jsonSchema, output: jsonSchema } } }
+
+  it('registers, runs, and checks required fields as it would a raw JSON Schema', async () => {
+    const registry = tools({ search: { description: 'Search', input, execute: (args) => (args as { q: string }).q.toUpperCase() } })
+    await registry.mount()
+
+    const [tool] = await modelContext().getTools()
+    expect(readInputSchema(tool?.inputSchema)).toEqual(jsonSchema())
+    await expect(modelContext().executeTool(tool!, { q: 'hi' })).resolves.toBe('HI')
+    await expect(modelContext().executeTool(tool!, {})).resolves.toContain('missing required: q')
+  })
+
+  it('checks the required fields it registered, not ones a later conversion reports', async () => {
+    let required = ['q']
+    const live = () => ({ type: 'object', properties: { q: { type: 'string' } }, required })
+    const schema = { '~standard': { version: 1, vendor: 'describe-only', jsonSchema: { input: live, output: live } } }
+    const registry = tools({ search: { description: 'Search', input: schema, execute: () => 'ok' } })
+    await registry.mount()
+    required = ['q', 'page']
+
+    const [tool] = await modelContext().getTools()
+    await expect(modelContext().executeTool(tool!, { q: 'hi' })).resolves.toBe('ok')
+  })
+
+  it('keeps the registered required fields when the converter reuses a mutable array', async () => {
+    const required = ['q']
+    const convert = () => ({
+      type: 'object',
+      properties: { q: { type: 'string' }, page: { type: 'number' } },
+      required,
+    })
+    const schema = {
+      '~standard': { version: 1, vendor: 'describe-only', jsonSchema: { input: convert, output: convert } },
+    }
+    const registry = tools({ search: { description: 'Search', input: schema, execute: () => 'ok' } })
+    await registry.mount()
+    required.push('page')
+
+    const [tool] = await modelContext().getTools()
+    expect(readInputSchema(tool?.inputSchema)).toMatchObject({ required: ['q'] })
+    await expect(modelContext().executeTool(tool!, { q: 'hi' })).resolves.toBe('ok')
+  })
+
+  it('checks the required fields the browser serialized, after toJSON()', async () => {
+    const convert = () => ({
+      type: 'object',
+      properties: { q: { type: 'string' } },
+      required: ['q'],
+      toJSON: () => ({ type: 'object', properties: { q: { type: 'string' } } }),
+    })
+    const schema = { '~standard': { version: 1, vendor: 'describe-only', jsonSchema: { input: convert, output: convert } } }
+    const registry = tools({ search: { description: 'Search', input: schema, execute: () => 'ok' } })
+    await registry.mount()
+
+    const [tool] = await modelContext().getTools()
+    expect(readInputSchema(tool?.inputSchema)).not.toHaveProperty('required')
+    await expect(modelContext().executeTool(tool!, {})).resolves.toBe('ok')
+  })
+
+  it('registers and checks one serialization when toJSON() is stateful', async () => {
+    let calls = 0
+    const convert = () => ({
+      toJSON: () => ({ type: 'object', properties: { q: { type: 'string' } }, ...(calls++ === 0 && { required: ['q'] }) }),
+    })
+    const schema = { '~standard': { version: 1, vendor: 'describe-only', jsonSchema: { input: convert, output: convert } } }
+    const registry = tools({ search: { description: 'Search', input: schema, execute: () => 'ok' } })
+    await registry.mount()
+
+    const [tool] = await modelContext().getTools()
+    expect(readInputSchema(tool?.inputSchema)).toMatchObject({ required: ['q'] })
+    await expect(modelContext().executeTool(tool!, {})).resolves.toContain('missing required: q')
+  })
+
+  it('registers the output schema used for descriptor comparison', async () => {
+    let serializations = 0
+    const outputSchema = {
+      toJSON: () => ({
+        type: 'object',
+        properties: { result: { type: serializations++ === 1 ? 'number' : 'string' } },
+      }),
+    }
+    const registry = tools({ search: { description: 'Search', outputSchema, execute: () => ({ result: 'ok' }) } })
+    await registry.mount()
+
+    const [mounted] = await modelContext().getTools()
+    expect(readInputSchema(mounted?.outputSchema)).toMatchObject({ properties: { result: { type: 'string' } } })
+
+    await registry.revalidate()
+
+    const [revalidated] = await modelContext().getTools()
+    expect(readInputSchema(revalidated?.outputSchema)).toMatchObject({ properties: { result: { type: 'number' } } })
+  })
+
+  it('registers the other tools when one converter throws, then reports it', async () => {
+    const broken = { '~standard': { version: 1, vendor: 'broken', jsonSchema: { input: () => { throw new Error('cannot convert') }, output: jsonSchema } } }
+    const registry = tools({
+      bad: { description: 'Bad', input: broken, execute: () => 'no' },
+      good: { description: 'Good', input: { '~standard': { version: 1, vendor: 'describe-only', jsonSchema: { input: jsonSchema, output: jsonSchema } } }, execute: () => 'ok' },
+    })
+
+    await expect(registry.mount()).rejects.toThrow('cannot convert')
+    expect((await modelContext().getTools()).map((t) => t.name)).toEqual(['good'])
+  })
+
+  it('refuses a schema whose first serialization is empty, even if a later one is not', async () => {
+    let calls = 0
+    const input = { toJSON: () => (calls++ === 0 ? undefined : { type: 'object', required: ['q'] }) }
+    const registry = tools({ search: { description: 'Search', input, execute: () => 'ok' } })
+
+    await expect(registry.mount()).rejects.toThrow('serializes to nothing')
+    expect(await modelContext().getTools()).toEqual([])
+  })
+
+  it('treats an inherited property as missing', async () => {
+    const own = () => ({ type: 'object', required: ['constructor'] })
+    const input = { '~standard': { version: 1, vendor: 'describe-only', jsonSchema: { input: own, output: own } } }
+    const registry = tools({ search: { description: 'Search', input, execute: () => 'ok' } })
+    await registry.mount()
+
+    const [tool] = await modelContext().getTools()
+    await expect(modelContext().executeTool(tool!, {})).resolves.toContain('missing required: constructor')
+  })
+
+  it('preserves the converter receiver when converting an input schema', async () => {
+    const schema = {
+      '~standard': {
+        version: 1,
+        vendor: 'describe-only',
+        jsonSchema: {
+          input() { return this.output() },
+          output: jsonSchema,
+        },
+      },
+    }
+    const registry = tools({ search: { description: 'Search', input: schema, execute: () => 'ok' } })
+    await registry.mount()
+
+    const [tool] = await modelContext().getTools()
+    expect(readInputSchema(tool?.inputSchema)).toEqual(jsonSchema())
   })
 })

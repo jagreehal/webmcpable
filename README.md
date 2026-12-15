@@ -650,10 +650,17 @@ takes](#the-path-an-agent-actually-takes).
 `localTools()` takes the same definitions and returns a plain array for
 `LanguageModel.create({ tools })` — no registry, no lifecycle.
 
-`input` accepts Zod 4 and ArkType schemas and converts them to JSON Schema for
-you. It also accepts raw JSON Schema, which `webmcpable` passes through without
-runtime validation. Standard Schema validation alone cannot produce the JSON
-Schema that WebMCP registration requires, so convert a Valibot schema with
+`input` accepts Zod 4 and ArkType schemas, and any schema that implements
+[Standard JSON Schema](https://standardschema.dev/json-schema), such as an Effect
+schema wrapped in `Schema.toStandardJSONSchemaV1(Schema.toStandardSchemaV1(...))`.
+It converts them to JSON Schema for you, advertising the input side of a schema
+that transforms. When the schema also implements
+[Standard Schema](https://standardschema.dev), input is validated with it and
+`execute` receives the decoded value. A schema that implements only Standard
+JSON Schema is treated like raw JSON Schema: `webmcpable` checks its top-level
+`required` fields and passes the arguments to `execute` as the agent sent
+them, undecoded. Standard Schema validation alone cannot produce the JSON Schema that
+WebMCP registration requires, so convert a Valibot schema with
 `@valibot/to-json-schema` and pass the result as raw JSON Schema.
 
 ## Licence

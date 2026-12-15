@@ -1,3 +1,4 @@
+import type { StandardJSONSchemaV1 } from '@standard-schema/spec'
 import { describe, expectTypeOf, it } from 'vitest'
 import * as z from 'zod'
 import { localTools } from './local'
@@ -100,6 +101,23 @@ describe('tools() inference', () => {
           expectTypeOf(options.signal).toEqualTypeOf<AbortSignal>()
           return ''
         },
+      },
+    })
+  })
+})
+
+describe('a schema typed as StandardJSONSchemaV1', () => {
+  it('is accepted as input and outputSchema, and types the handler from its input, since nothing validates or transforms it', () => {
+    const search = {} as StandardJSONSchemaV1<{ q: string }, { q: number }>
+    tools({
+      search: {
+        description: 'search',
+        execute: (input) => {
+          expectTypeOf(input).toEqualTypeOf<{ q: string }>()
+          return ''
+        },
+        input: search,
+        outputSchema: search,
       },
     })
   })
