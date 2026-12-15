@@ -1,5 +1,5 @@
 import type { StandardJSONSchemaV1, StandardSchemaV1 } from '@standard-schema/spec'
-import { modelContext } from './model-context'
+import { modelContext, toolManager } from './model-context'
 import { toToolResult } from './result'
 
 /** Anything we can turn into a JSON Schema: a Standard Schema, a Standard JSON Schema, or JSON Schema itself. */
@@ -364,7 +364,7 @@ export function toolExecutor(
  * Chrome stops waiting after 10 seconds if the page never mounts.
  */
 export const readinessScript =
-  'try{document.modelContext?.waitForToolsUntil?.(new Promise(function(r){window.__webmcpableReady=r}))}catch(e){}'
+  'try{var m=window.toolManager||document.modelContext;m&&m.waitForToolsUntil&&m.waitForToolsUntil(new Promise(function(r){window.__webmcpableReady=r}))}catch(e){}'
 
 const releaseHeadHold = () => {
   const page = globalThis as { __webmcpableReady?: () => void }
@@ -377,7 +377,7 @@ const holdReadiness = (): (() => void) => {
   let release!: () => void
   const registered = new Promise<void>((resolve) => {release = resolve})
   try {
-    modelContext().waitForToolsUntil?.(registered)
+    ;(toolManager() ?? modelContext()).waitForToolsUntil?.(registered)
   } catch {
     // A document that may not use tools. registerTool rejects there too, naming the tool.
   }
@@ -405,29 +405,33 @@ export function tools(defs: Record<string, ToolDef>, options: RegistryOptions = 
     live.set(name, { controller, key })
     try {
       const title = effectiveTitle(def, options.titles)
-      await modelContext().registerTool(
-        {
-          description: def.description,
-          name,
-          ...(title !== undefined && { title }),
-          inputSchema,
-          ...(outputSchema && { outputSchema }),
-          ...(def.annotations && { annotations: def.annotations }),
-          execute: toolExecutor(
-            name,
-            def,
-            options,
-            () => firstSeen.get(name) !== descriptorKey(name, def, options.titles),
-            // Aborts when the tool is unregistered or the registry unmounts.
-            controller.signal,
-            inputSchema,
-          ),
-        } as WebMCP.ModelContextTool,
-        {
-          signal: controller.signal,
-          ...(def.exposedTo && { exposedTo: def.exposedTo }),
-        },
+      const execute = toolExecutor(
+        name,
+        def,
+        options,
+        () => firstSeen.get(name) !== descriptorKey(name, def, options.titles),
+        // Aborts when the tool is unregistered or the registry unmounts.
+        controller.signal,
+        inputSchema,
       )
+      const properties = {
+        description: def.description,
+        ...(title !== undefined && { title }),
+        inputSchema,
+        ...(def.annotations && { annotations: def.annotations }),
+      }
+      const registerOptions = {
+        signal: controller.signal,
+        ...(def.exposedTo && { exposedTo: def.exposedTo }),
+      }
+      const manager = toolManager()
+      await (manager
+        ? // ToolManager requires an output schema; `{}` allows any result.
+          manager.registerTool({ execute, name, naturalLanguageProperties: { ...properties, outputSchema: outputSchema ?? {} } }, registerOptions)
+        : modelContext().registerTool(
+            { ...properties, execute, name, ...(outputSchema && { outputSchema }) } as WebMCP.ModelContextTool,
+            registerOptions,
+          ))
       // unmount() may already have cleared firstSeen.
       if (!controller.signal.aborted && !firstSeen.has(name)) {firstSeen.set(name, key)}
     } catch (error) {
@@ -452,7 +456,7 @@ export function tools(defs: Record<string, ToolDef>, options: RegistryOptions = 
   async function sync() {
     // Applications can ship one bundle to browsers with and without WebMCP.
     // A later revalidate() will register the tools if the API becomes available.
-    if (typeof document === 'undefined' || !document.modelContext) {return}
+    if (typeof document === 'undefined' || !(toolManager() ?? document.modelContext)) {return}
     const run = generation
     // A definition that is gone takes its registration with it, so an adapter
     // can hand over a changing set of tools without rebuilding the registry —

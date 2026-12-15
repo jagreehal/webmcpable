@@ -49,7 +49,7 @@ Chrome 151 ships WebMCP behind an origin trial and Edge is building it. The
 draft spec still moves.
 
 `webmcpable` is safe to ship now. `mount()` and `revalidate()` do nothing when
-the browser has no `document.modelContext`, so users on every other browser
+the browser has neither `window.toolManager` nor `document.modelContext`, so users on every other browser
 carry no cost. To build against WebMCP without a supporting browser, use the
 in-memory harness in [`webmcpable/testing`](#test-without-a-supporting-browser),
 and [`webmcpable/testing/playwright`](#end-to-end-in-playwright) for
@@ -95,8 +95,8 @@ while the cart holds an item.
 
 ## Why not call the browser API directly
 
-You can. `document.modelContext.registerTool()` is a plain function and needs no
-library. The catch is that Chrome 151 diverges from the draft in several places,
+You can. `window.toolManager.registerTool()` is a plain function and needs no
+library. Older Chrome registers through `document.modelContext.registerTool()`. The catch is that Chrome 151 diverges from the draft in several places,
 and each divergence turns a small mistake into a silent one.
 
 Behavior measured in Chrome 151:
@@ -251,6 +251,12 @@ In Chrome 160 the registry calls `waitForToolsUntil()` while it registers tools,
 so agents know to wait for the full list. It skips the call when the browser
 lacks the method, and when a sync registers no tools.
 
+In Chrome 161 the registry registers through `window.toolManager`, the API the
+draft defines, and sends each tool's title, description, schemas and annotations
+as `naturalLanguageProperties`. Chrome 161 requires an `outputSchema`, so a tool
+without one sends `{}` and `getTools()` reports `{}`. Older Chrome registers
+through `document.modelContext`.
+
 Call `registry.revalidate()` after state changes. The framework adapters below
 call it for you as their framework updates.
 
@@ -384,7 +390,8 @@ shape as the explainer's until that changes.
 
 ## Test without a supporting browser
 
-`webmcpable/testing` installs an in-memory `document.modelContext`, so your
+`webmcpable/testing` installs an in-memory `document.modelContext` and
+`window.toolManager`, so your
 application tests run in Node.
 
 ```ts
