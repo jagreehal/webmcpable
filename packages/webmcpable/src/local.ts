@@ -1,4 +1,5 @@
-import { serializedJsonSchema, toolExecutor, type RegistryOptions, type ToolDef } from './tools'
+import { serializedJsonSchema, toolExecutor } from './tools';
+import type { RegistryOptions, ToolDef } from './tools';
 
 /**
  * A tool in the shape Chrome's Prompt API takes:
@@ -8,7 +9,8 @@ import { serializedJsonSchema, toolExecutor, type RegistryOptions, type ToolDef 
  */
 export interface LocalTool {
   description: string
-  execute: (input: unknown) => Promise<string>
+  /** `signal` cancels the call: pass your chat's stop signal. The Prompt API passes none. */
+  execute: (input: unknown, options?: { signal?: AbortSignal }) => Promise<string>
   inputSchema: Record<string, unknown>
   name: string
 }
@@ -43,15 +45,19 @@ export function localTools(
     // `false` takes the tool away; a reason string keeps it listed so the model
     // is told why, exactly as on the WebMCP path.
     if (def.when?.() === false) {return []}
+
     // The Prompt API hands `execute` the arguments and nothing else, and a
     // session has no registration to bind a lifetime to, so `toolExecutor`'s
     // own never-aborting fallback is exactly right here.
     const inputSchema = serializedJsonSchema(def.input)
     const execute = toolExecutor(name, def, options, undefined, undefined, inputSchema)
+
     return [
       {
         description: def.description,
-        execute: (input: unknown) => execute(input),
+        // The caller's own signal goes through untouched: the executor reads its
+        // `aborted` flag, which no listener can suppress and no event can fake.
+        execute: (input, call) => execute(input, call?.signal ? { signal: call.signal } : undefined),
         inputSchema,
         name,
       },

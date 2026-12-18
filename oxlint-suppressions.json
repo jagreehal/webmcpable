@@ -1,0 +1,906 @@
+{
+  "packages/webmcpable/demo/main.ts": {
+    "anti-slop/no-runtime-typeof": {
+      "count": 1
+    },
+    "anti-slop/require-readable-spacing": {
+      "count": 4
+    },
+    "anti-slop/require-safety-comment-for-type-assertion": {
+      "count": 1
+    },
+    "typescript/no-non-null-assertion": {
+      "count": 2
+    },
+    "typescript/no-unsafe-call": {
+      "count": 1
+    },
+    "typescript/no-unsafe-return": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "packages/webmcpable/e2e/bundled-chromium.fixture.ts": {
+    "anti-slop/no-runtime-typeof": {
+      "count": 1
+    },
+    "typescript/no-non-null-assertion": {
+      "count": 2
+    },
+    "typescript/no-unnecessary-type-assertion": {
+      "count": 2
+    }
+  },
+  "packages/webmcpable/e2e/cdp.conformance.ts": {
+    "anti-slop/no-chained-type-assertions": {
+      "count": 2
+    },
+    "anti-slop/no-runtime-typeof": {
+      "count": 1
+    },
+    "anti-slop/no-unknown-parameters": {
+      "count": 3
+    },
+    "anti-slop/no-unsafe-dictionary-type": {
+      "count": 3
+    },
+    "anti-slop/require-readable-spacing": {
+      "count": 14
+    },
+    "anti-slop/require-safety-comment-for-type-assertion": {
+      "count": 10
+    },
+    "import/consistent-type-specifier-style": {
+      "count": 2
+    },
+    "typescript/no-non-null-assertion": {
+      "count": 2
+    },
+    "typescript/no-unnecessary-condition": {
+      "count": 2
+    },
+    "typescript/no-unnecessary-type-assertion": {
+      "count": 5
+    },
+    "typescript/no-unsafe-assignment": {
+      "count": 1
+    },
+    "typescript/no-unsafe-call": {
+      "count": 7
+    },
+    "typescript/no-unsafe-member-access": {
+      "count": 8
+    },
+    "typescript/no-unsafe-return": {
+      "count": 2
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 7
+    }
+  },
+  "packages/webmcpable/e2e/chrome.ts": {
+    "anti-slop/require-readable-spacing": {
+      "count": 2
+    },
+    "typescript/strict-boolean-expressions": {
+      "count": 1
+    }
+  },
+  "packages/webmcpable/e2e/consent.conformance.ts": {
+    "anti-slop/require-readable-spacing": {
+      "count": 17
+    },
+    "typescript/no-unsafe-assignment": {
+      "count": 16
+    },
+    "typescript/no-unsafe-call": {
+      "count": 16
+    },
+    "typescript/no-unsafe-member-access": {
+      "count": 22
+    },
+    "typescript/no-unsafe-return": {
+      "count": 1
+    }
+  },
+  "packages/webmcpable/e2e/declarative.conformance.ts": {
+    "anti-slop/no-fixed-sleep": {
+      "count": 1
+    },
+    "anti-slop/no-runtime-typeof": {
+      "count": 1
+    },
+    "anti-slop/require-readable-spacing": {
+      "count": 7
+    },
+    "no-promise-executor-return": {
+      "count": 1
+    },
+    "typescript/no-unsafe-assignment": {
+      "count": 7
+    },
+    "typescript/no-unsafe-call": {
+      "count": 10
+    },
+    "typescript/no-unsafe-member-access": {
+      "count": 14
+    },
+    "typescript/no-unsafe-return": {
+      "count": 5
+    }
+  },
+  "packages/webmcpable/e2e/fixtures/serve.mjs": {
+    "anti-slop/require-readable-spacing": {
+      "count": 1
+    },
+    "typescript/no-misused-promises": {
+      "count": 1
+    }
+  },
+  "packages/webmcpable/e2e/model-context.conformance.ts": {
+    "anti-slop/no-fixed-sleep": {
+      "count": 3
+    },
+    "anti-slop/no-known-value-widening": {
+      "count": 1
+    },
+    "anti-slop/no-runtime-typeof": {
+      "count": 6
+    },
+    "anti-slop/no-unsafe-dictionary-type": {
+      "count": 1
+    },
+    "anti-slop/require-readable-spacing": {
+      "count": 43
+    },
+    "anti-slop/require-safety-comment-for-type-assertion": {
+      "count": 6
+    },
+    "no-promise-executor-return": {
+      "count": 3
+    },
+    "typescript/no-unnecessary-type-assertion": {
+      "count": 5
+    },
+    "typescript/no-unsafe-argument": {
+      "count": 2
+    },
+    "typescript/no-unsafe-assignment": {
+      "count": 49
+    },
+    "typescript/no-unsafe-call": {
+      "count": 74
+    },
+    "typescript/no-unsafe-member-access": {
+      "count": 95
+    },
+    "typescript/no-unsafe-return": {
+      "count": 9
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 6
+    }
+  },
+  "packages/webmcpable/playwright.config.ts": {
+    "typescript/strict-boolean-expressions": {
+      "count": 1
+    }
+  },
+  "packages/webmcpable/playwright.fixture.config.ts": {
+    "typescript/strict-boolean-expressions": {
+      "count": 1
+    }
+  },
+  "packages/webmcpable/src/cli/bin.ts": {
+    "anti-slop/require-readable-spacing": {
+      "count": 4
+    },
+    "anti-slop/require-safety-comment-for-type-assertion": {
+      "count": 1
+    },
+    "typescript/no-unnecessary-condition": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "packages/webmcpable/src/cli/doctor.test.ts": {
+    "anti-slop/require-readable-spacing": {
+      "count": 2
+    },
+    "unicorn/no-array-sort": {
+      "count": 1
+    }
+  },
+  "packages/webmcpable/src/cli/doctor.ts": {
+    "anti-slop/require-readable-spacing": {
+      "count": 5
+    },
+    "import/consistent-type-specifier-style": {
+      "count": 1
+    }
+  },
+  "packages/webmcpable/src/cli/idl.ts": {
+    "anti-slop/require-readable-spacing": {
+      "count": 2
+    }
+  },
+  "packages/webmcpable/src/cli/report.ts": {
+    "anti-slop/require-readable-spacing": {
+      "count": 8
+    },
+    "complexity": {
+      "count": 1
+    }
+  },
+  "packages/webmcpable/src/cli/rules.test.ts": {
+    "anti-slop/require-readable-spacing": {
+      "count": 14
+    },
+    "no-template-curly-in-string": {
+      "count": 6
+    },
+    "unicorn/prefer-array-find": {
+      "count": 12
+    }
+  },
+  "packages/webmcpable/src/cli/rules.ts": {
+    "anti-slop/no-known-value-widening": {
+      "count": 1
+    },
+    "anti-slop/require-readable-spacing": {
+      "count": 88
+    },
+    "complexity": {
+      "count": 4
+    },
+    "max-depth": {
+      "count": 1
+    },
+    "max-params": {
+      "count": 1
+    },
+    "sonarjs/cognitive-complexity": {
+      "count": 4
+    },
+    "typescript/no-non-null-assertion": {
+      "count": 13
+    },
+    "typescript/strict-boolean-expressions": {
+      "count": 7
+    }
+  },
+  "packages/webmcpable/src/cli/spec-check.ts": {
+    "anti-slop/require-readable-spacing": {
+      "count": 2
+    },
+    "anti-slop/require-safety-comment-for-type-assertion": {
+      "count": 1
+    },
+    "import/consistent-type-specifier-style": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "packages/webmcpable/src/cli/spec-report.ts": {
+    "anti-slop/require-readable-spacing": {
+      "count": 6
+    }
+  },
+  "packages/webmcpable/src/debug/analyze.consent.test.ts": {
+    "import/consistent-type-specifier-style": {
+      "count": 1
+    },
+    "unicorn/prefer-array-find": {
+      "count": 2
+    }
+  },
+  "packages/webmcpable/src/debug/analyze.test.ts": {
+    "anti-slop/require-readable-spacing": {
+      "count": 3
+    },
+    "unicorn/no-array-sort": {
+      "count": 1
+    }
+  },
+  "packages/webmcpable/src/debug/analyze.ts": {
+    "anti-slop/no-runtime-typeof": {
+      "count": 8
+    },
+    "anti-slop/no-unknown-parameters": {
+      "count": 1
+    },
+    "anti-slop/no-unsafe-dictionary-type": {
+      "count": 6
+    },
+    "anti-slop/require-readable-spacing": {
+      "count": 12
+    },
+    "anti-slop/require-safety-comment-for-type-assertion": {
+      "count": 8
+    },
+    "complexity": {
+      "count": 1
+    },
+    "sonarjs/cognitive-complexity": {
+      "count": 1
+    },
+    "typescript/no-non-null-assertion": {
+      "count": 1
+    },
+    "typescript/no-unnecessary-condition": {
+      "count": 2
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 6
+    },
+    "typescript/strict-boolean-expressions": {
+      "count": 2
+    }
+  },
+  "packages/webmcpable/src/debug/example.test.ts": {
+    "anti-slop/no-unsafe-dictionary-type": {
+      "count": 1
+    },
+    "anti-slop/require-safety-comment-for-type-assertion": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "packages/webmcpable/src/debug/example.ts": {
+    "anti-slop/no-known-value-widening": {
+      "count": 7
+    },
+    "anti-slop/no-unknown-parameters": {
+      "count": 1
+    },
+    "anti-slop/no-unknown-returns": {
+      "count": 1
+    },
+    "anti-slop/no-unsafe-dictionary-type": {
+      "count": 3
+    },
+    "anti-slop/require-readable-spacing": {
+      "count": 12
+    }
+  },
+  "packages/webmcpable/src/debug/panel.ts": {
+    "anti-slop/no-conditional-empty-object-spread": {
+      "count": 3
+    },
+    "anti-slop/no-known-value-widening": {
+      "count": 1
+    },
+    "anti-slop/no-unsafe-dictionary-type": {
+      "count": 1
+    },
+    "anti-slop/require-readable-spacing": {
+      "count": 15
+    },
+    "anti-slop/require-safety-comment-for-type-assertion": {
+      "count": 2
+    },
+    "complexity": {
+      "count": 1
+    },
+    "import/consistent-type-specifier-style": {
+      "count": 4
+    },
+    "no-nested-ternary": {
+      "count": 1
+    },
+    "typescript/explicit-module-boundary-types": {
+      "count": 1
+    },
+    "typescript/no-non-null-assertion": {
+      "count": 4
+    },
+    "typescript/no-unnecessary-condition": {
+      "count": 1
+    },
+    "typescript/no-unsafe-argument": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 2
+    },
+    "typescript/strict-boolean-expressions": {
+      "count": 4
+    },
+    "unicorn/consistent-function-scoping": {
+      "count": 1
+    },
+    "unicorn/no-array-callback-reference": {
+      "count": 2
+    }
+  },
+  "packages/webmcpable/src/debug/report.test.ts": {
+    "anti-slop/require-readable-spacing": {
+      "count": 3
+    },
+    "import/consistent-type-specifier-style": {
+      "count": 1
+    }
+  },
+  "packages/webmcpable/src/debug/report.ts": {
+    "anti-slop/require-readable-spacing": {
+      "count": 6
+    },
+    "complexity": {
+      "count": 1
+    },
+    "sonarjs/cognitive-complexity": {
+      "count": 1
+    },
+    "typescript/prefer-nullish-coalescing": {
+      "count": 1
+    },
+    "typescript/strict-boolean-expressions": {
+      "count": 2
+    },
+    "unicorn/no-array-callback-reference": {
+      "count": 1
+    }
+  },
+  "packages/webmcpable/src/declarative.types.test.ts": {
+    "anti-slop/require-readable-spacing": {
+      "count": 2
+    }
+  },
+  "packages/webmcpable/src/effect/index.test.ts": {
+    "anti-slop/require-readable-spacing": {
+      "count": 11
+    },
+    "typescript/restrict-template-expressions": {
+      "count": 1
+    },
+    "unicorn/no-array-sort": {
+      "count": 1
+    }
+  },
+  "packages/webmcpable/src/effect/index.ts": {
+    "anti-slop/no-runtime-typeof": {
+      "count": 2
+    },
+    "anti-slop/no-unsafe-dictionary-type": {
+      "count": 2
+    },
+    "anti-slop/require-readable-spacing": {
+      "count": 4
+    },
+    "anti-slop/require-safety-comment-for-type-assertion": {
+      "count": 2
+    },
+    "import/consistent-type-specifier-style": {
+      "count": 4
+    },
+    "typescript/no-non-null-assertion": {
+      "count": 1
+    },
+    "typescript/no-unnecessary-type-parameters": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 2
+    }
+  },
+  "packages/webmcpable/src/local.test.ts": {
+    "anti-slop/no-runtime-typeof": {
+      "count": 1
+    },
+    "anti-slop/require-safety-comment-for-type-assertion": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "packages/webmcpable/src/local.ts": {
+    "anti-slop/no-unknown-parameters": {
+      "count": 1
+    },
+    "anti-slop/no-unsafe-dictionary-type": {
+      "count": 1
+    }
+  },
+  "packages/webmcpable/src/model-context.ts": {
+    "anti-slop/require-readable-spacing": {
+      "count": 3
+    },
+    "unicorn/prefer-type-error": {
+      "count": 1
+    }
+  },
+  "packages/webmcpable/src/origin.ts": {
+    "anti-slop/require-readable-spacing": {
+      "count": 5
+    }
+  },
+  "packages/webmcpable/src/react/index.test.tsx": {
+    "anti-slop/no-conditional-empty-object-spread": {
+      "count": 2
+    },
+    "anti-slop/require-readable-spacing": {
+      "count": 41
+    },
+    "no-promise-executor-return": {
+      "count": 1
+    },
+    "typescript/strict-boolean-expressions": {
+      "count": 1
+    },
+    "unicorn/no-array-sort": {
+      "count": 1
+    }
+  },
+  "packages/webmcpable/src/react/index.ts": {
+    "anti-slop/no-runtime-typeof": {
+      "count": 2
+    },
+    "anti-slop/no-unknown-parameters": {
+      "count": 1
+    },
+    "anti-slop/require-readable-spacing": {
+      "count": 2
+    },
+    "anti-slop/require-safety-comment-for-type-assertion": {
+      "count": 3
+    },
+    "import/consistent-type-specifier-style": {
+      "count": 3
+    },
+    "typescript/no-unnecessary-type-assertion": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 2
+    }
+  },
+  "packages/webmcpable/src/result.test.ts": {
+    "anti-slop/require-readable-spacing": {
+      "count": 1
+    }
+  },
+  "packages/webmcpable/src/result.ts": {
+    "anti-slop/no-runtime-typeof": {
+      "count": 1
+    },
+    "anti-slop/require-readable-spacing": {
+      "count": 3
+    },
+    "typescript/no-unnecessary-condition": {
+      "count": 1
+    }
+  },
+  "packages/webmcpable/src/schema.ts": {
+    "anti-slop/no-runtime-typeof": {
+      "count": 2
+    },
+    "anti-slop/no-unknown-parameters": {
+      "count": 1
+    },
+    "anti-slop/no-unsafe-dictionary-type": {
+      "count": 3
+    },
+    "anti-slop/require-readable-spacing": {
+      "count": 1
+    },
+    "anti-slop/require-safety-comment-for-type-assertion": {
+      "count": 2
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 2
+    }
+  },
+  "packages/webmcpable/src/svelte/index.svelte.test.ts": {
+    "anti-slop/require-readable-spacing": {
+      "count": 7
+    },
+    "no-promise-executor-return": {
+      "count": 1
+    },
+    "unicorn/no-array-sort": {
+      "count": 1
+    }
+  },
+  "packages/webmcpable/src/svelte/index.svelte.ts": {
+    "anti-slop/no-unknown-parameters": {
+      "count": 1
+    },
+    "import/consistent-type-specifier-style": {
+      "count": 2
+    }
+  },
+  "packages/webmcpable/src/testing/browser.ts": {
+    "import/consistent-type-specifier-style": {
+      "count": 1
+    }
+  },
+  "packages/webmcpable/src/testing/index.ts": {
+    "anti-slop/no-object-parameters": {
+      "count": 1
+    },
+    "anti-slop/no-runtime-typeof": {
+      "count": 4
+    },
+    "anti-slop/no-unknown-parameters": {
+      "count": 1
+    },
+    "anti-slop/no-unknown-returns": {
+      "count": 1
+    },
+    "anti-slop/no-unsafe-dictionary-type": {
+      "count": 3
+    },
+    "anti-slop/require-readable-spacing": {
+      "count": 29
+    },
+    "anti-slop/require-safety-comment-for-type-assertion": {
+      "count": 5
+    },
+    "complexity": {
+      "count": 2
+    },
+    "no-nested-ternary": {
+      "count": 1
+    },
+    "no-promise-executor-return": {
+      "count": 1
+    },
+    "typescript/no-unnecessary-condition": {
+      "count": 3
+    },
+    "typescript/no-unnecessary-type-conversion": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 3
+    },
+    "typescript/prefer-promise-reject-errors": {
+      "count": 1
+    },
+    "typescript/require-await": {
+      "count": 2
+    },
+    "typescript/strict-boolean-expressions": {
+      "count": 3
+    },
+    "typescript/unbound-method": {
+      "count": 1
+    },
+    "unicorn/no-array-sort": {
+      "count": 1
+    }
+  },
+  "packages/webmcpable/src/testing/model-context.test.ts": {
+    "anti-slop/no-object-parameters": {
+      "count": 1
+    },
+    "anti-slop/no-unknown-parameters": {
+      "count": 2
+    },
+    "anti-slop/no-unknown-returns": {
+      "count": 1
+    },
+    "anti-slop/no-unsafe-dictionary-type": {
+      "count": 2
+    },
+    "anti-slop/require-readable-spacing": {
+      "count": 9
+    },
+    "anti-slop/require-safety-comment-for-type-assertion": {
+      "count": 4
+    },
+    "no-sequences": {
+      "count": 1
+    },
+    "typescript/no-deprecated": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 3
+    },
+    "vitest/require-to-throw-message": {
+      "count": 2
+    }
+  },
+  "packages/webmcpable/src/testing/playwright.test.ts": {
+    "anti-slop/no-chained-type-assertions": {
+      "count": 2
+    },
+    "anti-slop/no-known-value-widening": {
+      "count": 1
+    },
+    "anti-slop/no-runtime-typeof": {
+      "count": 1
+    },
+    "anti-slop/no-unknown-parameters": {
+      "count": 2
+    },
+    "anti-slop/no-unknown-returns": {
+      "count": 1
+    },
+    "anti-slop/no-unsafe-dictionary-type": {
+      "count": 1
+    },
+    "anti-slop/require-readable-spacing": {
+      "count": 4
+    },
+    "anti-slop/require-safety-comment-for-type-assertion": {
+      "count": 5
+    },
+    "import/consistent-type-specifier-style": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 3
+    },
+    "vitest/require-to-throw-message": {
+      "count": 1
+    }
+  },
+  "packages/webmcpable/src/testing/playwright.ts": {
+    "anti-slop/no-conditional-empty-object-spread": {
+      "count": 1
+    },
+    "anti-slop/no-runtime-typeof": {
+      "count": 1
+    },
+    "anti-slop/no-unknown-parameters": {
+      "count": 1
+    },
+    "anti-slop/no-unsafe-dictionary-type": {
+      "count": 6
+    },
+    "anti-slop/require-readable-spacing": {
+      "count": 12
+    },
+    "anti-slop/require-safety-comment-for-type-assertion": {
+      "count": 5
+    },
+    "import/consistent-type-specifier-style": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 4
+    },
+    "typescript/strict-boolean-expressions": {
+      "count": 1
+    }
+  },
+  "packages/webmcpable/src/tools.audit.test.ts": {
+    "anti-slop/require-readable-spacing": {
+      "count": 6
+    }
+  },
+  "packages/webmcpable/src/tools.consent.test.ts": {
+    "anti-slop/no-known-value-widening": {
+      "count": 1
+    },
+    "anti-slop/no-unknown-parameters": {
+      "count": 1
+    },
+    "anti-slop/no-unsafe-dictionary-type": {
+      "count": 1
+    },
+    "anti-slop/require-safety-comment-for-type-assertion": {
+      "count": 4
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 3
+    },
+    "typescript/restrict-template-expressions": {
+      "count": 1
+    }
+  },
+  "packages/webmcpable/src/tools.test.ts": {
+    "anti-slop/no-unknown-parameters": {
+      "count": 1
+    },
+    "anti-slop/require-safety-comment-for-type-assertion": {
+      "count": 8
+    },
+    "no-new-func": {
+      "count": 1
+    },
+    "no-sequences": {
+      "count": 3
+    },
+    "typescript/no-implied-eval": {
+      "count": 1
+    },
+    "typescript/no-unsafe-call": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 3
+    },
+    "typescript/strict-boolean-expressions": {
+      "count": 1
+    },
+    "unicorn/no-array-sort": {
+      "count": 1
+    }
+  },
+  "packages/webmcpable/src/tools.ts": {
+    "anti-slop/no-known-value-widening": {
+      "count": 3
+    },
+    "anti-slop/no-runtime-typeof": {
+      "count": 11
+    },
+    "anti-slop/no-unknown-parameters": {
+      "count": 8
+    },
+    "anti-slop/no-unknown-returns": {
+      "count": 1
+    },
+    "anti-slop/no-unsafe-dictionary-type": {
+      "count": 15
+    },
+    "anti-slop/require-safety-comment-for-type-assertion": {
+      "count": 12
+    },
+    "complexity": {
+      "count": 3
+    },
+    "max-params": {
+      "count": 3
+    },
+    "sonarjs/cognitive-complexity": {
+      "count": 1
+    },
+    "typescript/no-unnecessary-condition": {
+      "count": 1
+    },
+    "typescript/no-unsafe-assignment": {
+      "count": 1
+    },
+    "typescript/no-unsafe-return": {
+      "count": 2
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 9
+    }
+  },
+  "packages/webmcpable/src/tools.types.test.ts": {
+    "anti-slop/no-unsafe-dictionary-type": {
+      "count": 2
+    },
+    "anti-slop/require-safety-comment-for-type-assertion": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    },
+    "vitest/expect-expect": {
+      "count": 1
+    }
+  },
+  "packages/webmcpable/src/vue/index.test.ts": {
+    "anti-slop/require-readable-spacing": {
+      "count": 9
+    },
+    "no-promise-executor-return": {
+      "count": 1
+    },
+    "unicorn/no-array-sort": {
+      "count": 1
+    }
+  },
+  "packages/webmcpable/src/vue/index.ts": {
+    "anti-slop/no-unknown-parameters": {
+      "count": 1
+    },
+    "import/consistent-type-specifier-style": {
+      "count": 2
+    }
+  }
+}

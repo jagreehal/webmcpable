@@ -4,7 +4,8 @@ import * as z from 'zod'
 import { readInputSchema } from './schema'
 import { installTestModelContext } from './testing/index'
 import { modelContext } from './model-context'
-import { readinessScript, toolExecutor, tools, type InputSchema } from './tools'
+import { readinessScript, toolExecutor, tools } from './tools';
+import type { InputSchema } from './tools';
 
 const names = async () => (await modelContext().getTools()).map((t) => t.name).sort()
 
@@ -16,6 +17,7 @@ describe('tools()', () => {
       a: { description: 'a', execute: () => 'a' },
       b: { description: 'b', execute: () => 'b' },
     })
+
     await r.mount()
     expect(await names()).toEqual(['a', 'b'])
   })
@@ -33,6 +35,7 @@ describe('tools()', () => {
   it('passes exposed origins to the browser', async () => {
     const registerTool = vi.spyOn(modelContext(), 'registerTool')
     const exposedTo = ['https://agent.example']
+
     const r = tools({
       a: { description: 'a', exposedTo, execute: () => 'a' },
     })
@@ -61,6 +64,7 @@ describe('tools()', () => {
 
   describe('waitForToolsUntil', () => {
     const spyOnHold = () => vi.spyOn(window.toolManager!, 'waitForToolsUntil')
+
     const twoTools = () =>
       tools({
         a: { description: 'a', execute: () => 'a' },
@@ -169,6 +173,7 @@ describe('tools()', () => {
       always: { description: 'x', execute: () => 'x' },
       never: { description: 'y', execute: () => 'y', when: () => false },
     })
+
     await r.mount()
     expect(await names()).toEqual(['always'])
   })
@@ -181,6 +186,7 @@ describe('tools()', () => {
         when: () => 'Exports are not included in this workspace plan.',
       },
     })
+
     await r.mount()
     expect(await names()).toEqual(['export_report'])
 
@@ -244,7 +250,9 @@ describe('tools()', () => {
     const register = context.registerTool.bind(context)
     vi.spyOn(context, 'registerTool').mockImplementation(async (tool, options) => {
       await Promise.resolve()
+
       if (options?.signal?.aborted) {throw options.signal.reason}
+
       return register(tool, options)
     })
     const r = tools({ a: { description: 'a', execute: () => 'a' } })
@@ -285,6 +293,7 @@ describe('tools()', () => {
         execute: () => 'a',
         when: () => {
           registry.unmount()
+
           return true
         },
       },
@@ -296,6 +305,7 @@ describe('tools()', () => {
 
   it('does not evaluate remaining availability callbacks after unmount', async () => {
     const when = vi.fn(() => true)
+
     const registry = tools({
       a: { description: 'a', execute: () => 'a' },
       b: { description: 'b', execute: () => 'b', when },
@@ -312,9 +322,11 @@ describe('tools()', () => {
     const input = {
       toJSONSchema: vi.fn(() => ({ type: 'object' })).mockImplementationOnce(() => {
         registry.unmount()
+
         return { type: 'object' }
       }),
     }
+
     const registry = tools({ a: { description: 'a', execute: () => 'a', input } })
 
     await registry.mount()
@@ -329,6 +341,7 @@ describe('tools()', () => {
         input: z.object({ q: z.string().describe('the query') }),
       },
     })
+
     await r.mount()
     const [tool] = await modelContext().getTools()
     // Chrome hands inputSchema back as a JSON string, not an object.
@@ -355,9 +368,11 @@ describe('tools()', () => {
 
   it('passes validated, typed input to the execute', async () => {
     const execute = vi.fn(({ q }: { q: string }) => q.toUpperCase())
+
     const r = tools({
       search: { description: 'search', execute, input: z.object({ q: z.string() }) },
     })
+
     await r.mount()
     const [tool] = await modelContext().getTools()
     await expect(modelContext().executeTool(tool!, {"q":"hi"})).resolves.toBe('HI')
@@ -366,9 +381,11 @@ describe('tools()', () => {
 
   it('rejects invalid input before the execute runs, and says why', async () => {
     const execute = vi.fn(() => 'never')
+
     const r = tools({
       search: { description: 'search', execute, input: z.object({ q: z.string() }) },
     })
+
     await r.mount()
     const [tool] = await modelContext().getTools()
     const result = await modelContext().executeTool(tool!, {"q":42})
@@ -393,6 +410,7 @@ describe('tools()', () => {
         title: 'Add 2 coffees',
       },
     })
+
     await r.mount()
     expect((await modelContext().getTools())[0]!.title).toBe('Add 2 coffees')
   })
@@ -405,6 +423,7 @@ describe('tools()', () => {
         title: 'Add 2 coffees',
       },
     }, { titles: 'off' })
+
     await r.mount()
     expect((await modelContext().getTools())[0]!.title).toBe('')
   })
@@ -418,6 +437,7 @@ describe('tools()', () => {
         },
       },
     })
+
     await r.mount()
     const [tool] = await modelContext().getTools()
     await expect(modelContext().executeTool(tool!, {})).resolves.toMatch(/boom/)
@@ -431,6 +451,7 @@ describe('the options argument the platform does not pass', () => {
   it('supplies the signal when the browser calls execute with one argument', async () => {
     let seen: { signal: AbortSignal } | undefined
     const registration = new AbortController()
+
     const run = toolExecutor(
       'a',
       { description: 'a', execute: (_input, options) => ((seen = options), 'ok') },
@@ -445,9 +466,11 @@ describe('the options argument the platform does not pass', () => {
 
   it('aborts that signal when the tool is unregistered', async () => {
     let seen: { signal: AbortSignal } | undefined
+
     const r = tools({
       a: { description: 'a', execute: (_input, options) => ((seen = options), 'ok') },
     })
+
     await r.mount()
     const [tool] = await modelContext().getTools()
     await modelContext().executeTool(tool!, {})
@@ -472,6 +495,228 @@ describe('the options argument the platform does not pass', () => {
     await run({}, { signal: new AbortController().signal })
     registration.abort()
     expect(seen[1]!.aborted).toBe(true)
+  })
+})
+
+describe('cancellation the executor has to notice itself', () => {
+  it('does not run a tool cancelled during the last `when` check', async () => {
+    const stop = new AbortController()
+    let approved = false
+    const execute = vi.fn(() => 'ran')
+
+    const run = toolExecutor(
+      'checkout',
+      {
+        confirm: () => {
+          approved = true
+
+          return true
+        },
+        description: 'Place the order',
+        execute,
+        when: () => {
+          if (approved) {stop.abort()}
+
+          return true
+        },
+      },
+    )
+
+    await expect(run({}, { signal: stop.signal })).resolves.toBe('checkout was cancelled.')
+    expect(execute).not.toHaveBeenCalled()
+  })
+
+  it('does not ask about a call cancelled during the first `when` check', async () => {
+    const stop = new AbortController()
+    const confirm = vi.fn(() => true)
+    const execute = vi.fn(() => 'ran')
+
+    const run = toolExecutor('checkout', {
+      confirm,
+      description: 'Place the order',
+      execute,
+      when: () => {
+        stop.abort()
+
+        return true
+      },
+    })
+
+    await expect(run({}, { signal: stop.signal })).resolves.toBe('checkout was cancelled.')
+    expect(confirm).not.toHaveBeenCalled()
+    expect(execute).not.toHaveBeenCalled()
+  })
+
+  it.each(['with', 'without'])('ends a call cancelled while a dialogue that ignores its signal is open, %s AbortSignal.any()', async (mode) => {
+    if (mode === 'without') {vi.stubGlobal('AbortSignal', {})}
+
+    try {
+      const stop = new AbortController()
+      const execute = vi.fn(() => 'ran')
+      let open = false
+
+      const run = toolExecutor('checkout', {
+        // Never answers, and never looks at the signal it was given.
+        confirm: () => {
+          open = true
+
+          return new Promise<boolean>(() => {})
+        },
+        description: 'Place the order',
+        execute,
+      })
+
+      const result = run({}, { signal: stop.signal })
+
+      await vi.waitFor(() => expect(open).toBe(true))
+      // An event the flag does not back, then the real abort.
+      stop.signal.dispatchEvent(new Event('abort'))
+      stop.abort()
+
+      await expect(result).resolves.toBe('checkout was cancelled.')
+      expect(execute).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it.each(['with', 'without'])('ends a call that its own dialogue cancels before returning, %s AbortSignal.any()', async (mode) => {
+    if (mode === 'without') {vi.stubGlobal('AbortSignal', {})}
+
+    try {
+      const stop = new AbortController()
+      const execute = vi.fn(() => 'ran')
+
+      const run = toolExecutor('checkout', {
+        // Cancels synchronously, then never answers.
+        confirm: () => {
+          stop.abort()
+
+          return new Promise<boolean>(() => {})
+        },
+        description: 'Place the order',
+        execute,
+      })
+
+      await expect(run({}, { signal: stop.signal })).resolves.toBe('checkout was cancelled.')
+      expect(execute).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it.each(['with', 'without'])('keeps an approval when an abort event is dispatched on the dialogue\'s signal, %s AbortSignal.any()', async (mode) => {
+    if (mode === 'without') {vi.stubGlobal('AbortSignal', {})}
+
+    try {
+      const stop = new AbortController()
+
+      const run = toolExecutor('write', {
+        // The event goes out on the signal the dialogue was handed; nothing aborted.
+        confirm: async ({ signal }) => {
+          signal.dispatchEvent(new Event('abort'))
+          await Promise.resolve()
+
+          return true
+        },
+        description: 'Write an item',
+        execute: () => 'ran',
+      })
+
+      await expect(run({}, { signal: stop.signal })).resolves.toBe('ran')
+      expect(stop.signal.aborted).toBe(false)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it.each(['with', 'without'])('reports a cancel, not an error, when the dialogue aborts and throws, %s AbortSignal.any()', async (mode) => {
+    if (mode === 'without') {vi.stubGlobal('AbortSignal', {})}
+
+    try {
+      const stop = new AbortController()
+      const execute = vi.fn(() => 'ran')
+
+      const run = toolExecutor('checkout', {
+        confirm: ({ signal }) => {
+          stop.abort()
+          signal.throwIfAborted()
+
+          return true
+        },
+        description: 'Place the order',
+        execute,
+      })
+
+      await expect(run({}, { signal: stop.signal })).resolves.toBe('checkout was cancelled.')
+      expect(execute).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('still reports what a dialogue threw when nothing was cancelled', async () => {
+    const run = toolExecutor('checkout', {
+      confirm: () => {
+        throw new Error('dialogue failed to open')
+      },
+      description: 'Place the order',
+      execute: () => 'ran',
+    })
+
+    await expect(run({}, { signal: new AbortController().signal })).resolves.toBe('Error: dialogue failed to open')
+  })
+
+  it('tells a running handler about a cancel whose event was swallowed, without AbortSignal.any()', async () => {
+    vi.stubGlobal('AbortSignal', {})
+
+    try {
+      const stop = new AbortController()
+      let running = false
+
+      stop.signal.addEventListener('abort', (event) => event.stopImmediatePropagation())
+
+      const run = toolExecutor('search', {
+        description: 'Search',
+        execute: (_input, { signal }) => {
+          running = true
+
+          return new Promise<string>((resolve) => {
+            signal.addEventListener('abort', () => resolve('stopped'))
+          })
+        },
+      })
+
+      const result = run({}, { signal: stop.signal })
+
+      await vi.waitFor(() => expect(running).toBe(true))
+      stop.abort()
+
+      await expect(result).resolves.toBe('stopped')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('leaves no listener on the registration signal without AbortSignal.any()', async () => {
+    // A browser from before AbortSignal.any(): the constructor is there, the method is not.
+    vi.stubGlobal('AbortSignal', {})
+
+    try {
+      const registration = new AbortController()
+      const added = vi.spyOn(registration.signal, 'addEventListener')
+      const removed = vi.spyOn(registration.signal, 'removeEventListener')
+      const run = toolExecutor('read', { description: 'Read', execute: () => 'ok' }, {}, undefined, registration.signal)
+
+      for (let call = 0; call < 25; call++) {
+        await run({}, { signal: new AbortController().signal })
+      }
+
+      expect(added).toHaveBeenCalledTimes(25)
+      expect(removed.mock.calls).toEqual(added.mock.calls.map(([type, listener]) => [type, listener]))
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })
 
@@ -547,14 +792,17 @@ describe('a schema that implements only Standard JSON Schema', () => {
 
   it('keeps the registered required fields when the converter reuses a mutable array', async () => {
     const required = ['q']
+
     const convert = () => ({
       type: 'object',
       properties: { q: { type: 'string' }, page: { type: 'number' } },
       required,
     })
+
     const schema = {
       '~standard': { version: 1, vendor: 'describe-only', jsonSchema: { input: convert, output: convert } },
     }
+
     const registry = tools({ search: { description: 'Search', input: schema, execute: () => 'ok' } })
     await registry.mount()
     required.push('page')
@@ -571,6 +819,7 @@ describe('a schema that implements only Standard JSON Schema', () => {
       required: ['q'],
       toJSON: () => ({ type: 'object', properties: { q: { type: 'string' } } }),
     })
+
     const schema = { '~standard': { version: 1, vendor: 'describe-only', jsonSchema: { input: convert, output: convert } } }
     const registry = tools({ search: { description: 'Search', input: schema, execute: () => 'ok' } })
     await registry.mount()
@@ -582,9 +831,11 @@ describe('a schema that implements only Standard JSON Schema', () => {
 
   it('registers and checks one serialization when toJSON() is stateful', async () => {
     let calls = 0
+
     const convert = () => ({
       toJSON: () => ({ type: 'object', properties: { q: { type: 'string' } }, ...(calls++ === 0 && { required: ['q'] }) }),
     })
+
     const schema = { '~standard': { version: 1, vendor: 'describe-only', jsonSchema: { input: convert, output: convert } } }
     const registry = tools({ search: { description: 'Search', input: schema, execute: () => 'ok' } })
     await registry.mount()
@@ -596,12 +847,14 @@ describe('a schema that implements only Standard JSON Schema', () => {
 
   it('registers the output schema used for descriptor comparison', async () => {
     let serializations = 0
+
     const outputSchema = {
       toJSON: () => ({
         type: 'object',
         properties: { result: { type: serializations++ === 1 ? 'number' : 'string' } },
       }),
     }
+
     const registry = tools({ search: { description: 'Search', outputSchema, execute: () => ({ result: 'ok' }) } })
     await registry.mount()
 
@@ -616,6 +869,7 @@ describe('a schema that implements only Standard JSON Schema', () => {
 
   it('registers the other tools when one converter throws, then reports it', async () => {
     const broken = { '~standard': { version: 1, vendor: 'broken', jsonSchema: { input: () => { throw new Error('cannot convert') }, output: jsonSchema } } }
+
     const registry = tools({
       bad: { description: 'Bad', input: broken, execute: () => 'no' },
       good: { description: 'Good', input: { '~standard': { version: 1, vendor: 'describe-only', jsonSchema: { input: jsonSchema, output: jsonSchema } } }, execute: () => 'ok' },
@@ -655,6 +909,7 @@ describe('a schema that implements only Standard JSON Schema', () => {
         },
       },
     }
+
     const registry = tools({ search: { description: 'Search', input: schema, execute: () => 'ok' } })
     await registry.mount()
 

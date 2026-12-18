@@ -1,9 +1,12 @@
 import 'ui-sdk-elements/dialog'
 import 'ui-sdk-elements/input'
-import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { MAX_PACKETS, pounds, seeds, summarise, type SeedId } from './basket.ts'
+import { useEffect, useRef, useState } from 'react';
+import type { FormEvent } from 'react';
+import { MAX_PACKETS, pounds, seeds, summarise } from './basket.ts';
+import type { SeedId } from './basket.ts';
 import { useAssistant } from './use-assistant.ts'
-import { useShop, type Call } from './use-shop.ts'
+import { useShop } from './use-shop.ts';
+import type { Call } from './use-shop.ts';
 
 const SUGGESTIONS = ['What does beetroot cost?', 'Add two packets of peas', 'Place my order']
 
@@ -15,6 +18,7 @@ const drawings: Record<SeedId, string> = {
 
 function Packet({ id, onChange, quantity }: { id: SeedId; onChange: (quantity: number) => void; quantity: number }) {
   const seed = seeds.find((candidate) => candidate.id === id)!
+
   return (
     <li className="packet" style={{ '--packet': seed.color } as React.CSSProperties}>
       <svg aria-hidden="true" viewBox="0 0 100 100">
@@ -47,8 +51,9 @@ const pretty = (text: string) => {
 function TillRoll({ calls }: { calls: Array<Call> }) {
   const end = useRef<HTMLLIElement>(null)
   useEffect(() => {
-    void end.current?.scrollIntoView({ block: 'nearest' })
+    end.current?.scrollIntoView({ block: 'nearest' })
   }, [calls.length])
+
   return (
     <section aria-labelledby="roll-title" className="roll">
       <h2 id="roll-title">Till roll</h2>
@@ -75,7 +80,7 @@ function TillRoll({ calls }: { calls: Array<Call> }) {
 
 export function App() {
   const shop = useShop()
-  const chat = useAssistant()
+  const chat = useAssistant(shop.tools)
   const [draft, setDraft] = useState('')
   const dialog = useRef<HTMLElement & { open: boolean }>(null)
   const thread = useRef<HTMLDivElement>(null)
@@ -84,13 +89,18 @@ export function App() {
 
   useEffect(() => {
     const element = dialog.current
+
     if (!element) {return}
+
     element.open = approving
+
     // Escape and a press outside close it, which counts as a no.
     const closed = (event: Event) => {
       if (!(event as CustomEvent<{ open: boolean }>).detail.open) {respond(false)}
     }
+
     element.addEventListener('openchange', closed)
+
     return () => element.removeEventListener('openchange', closed)
   }, [approving, respond])
 
@@ -99,10 +109,19 @@ export function App() {
   }, [chat.messages])
 
   const ask = (text: string) => {
-    if (!text.trim() || !chat.ready || chat.busy) {return}
+    if (!text.trim() || chat.busy) {return}
+
     void chat.sendMessage({ text: text.trim() })
     setDraft('')
   }
+
+  // chat.stop() cancels the chat's own calls. An open approval may belong to
+  // an outside agent's call, so Stop answers it as a no as well.
+  const stopChat = () => {
+    respond(false)
+    void chat.stop()
+  }
+
   const submit = (event: FormEvent) => {
     event.preventDefault()
     ask(draft)
@@ -140,7 +159,7 @@ export function App() {
           {chat.messages.length === 0 && (
             <div className="suggestions">
               {SUGGESTIONS.map((text) => (
-                <button data-slot="button" disabled={!chat.ready} key={text} onClick={() => ask(text)} type="button">{text}</button>
+                <button data-slot="button" key={text} onClick={() => ask(text)} type="button">{text}</button>
               ))}
             </div>
           )}
@@ -152,8 +171,8 @@ export function App() {
             ),
           )}
           {chat.busy && <p className="waiting">Working on it</p>}
-          {(chat.setupError ?? chat.error) && (
-            <p className="problem" role="alert">{chat.setupError ?? chat.error?.message}</p>
+          {chat.error && (
+            <p className="problem" role="alert">{chat.error.message}</p>
           )}
         </div>
         <form onSubmit={submit}>
@@ -161,9 +180,15 @@ export function App() {
             <input aria-label="Message" onChange={(event) => setDraft(event.target.value)} placeholder="Make that three" value={draft} />
           </ui-input>
           {chat.busy ? (
-            <button data-slot="button" onClick={() => void chat.stop()} type="button">Stop</button>
+            <button
+              data-slot="button"
+              onClick={stopChat}
+              type="button"
+            >
+              Stop
+            </button>
           ) : (
-            <button data-slot="button" data-variant="solid" disabled={!chat.ready || !draft.trim()} type="submit">Send</button>
+            <button data-slot="button" data-variant="solid" disabled={!draft.trim()} type="submit">Send</button>
           )}
         </form>
       </section>
@@ -183,6 +208,8 @@ export function App() {
           <p className="approval-total">{total}</p>
           <div className="approval-actions">
             {/* ui-dialog-close reports the close before the click, and that would count as a no. */}
+            {/* The dialog makes the rest of the page inert, the chat's own Stop included. */}
+            {chat.busy && <button data-slot="button" onClick={stopChat} type="button">Stop assistant</button>}
             <button data-slot="button" onClick={() => respond(false)} type="button">Not yet</button>
             <button data-slot="button" data-variant="solid" onClick={() => respond(true)} type="button">Place order</button>
           </div>

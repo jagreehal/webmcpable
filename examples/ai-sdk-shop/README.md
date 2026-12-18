@@ -4,7 +4,7 @@ A seed shop you can use two ways: click the packets, or ask a chat assistant. Th
 model runs on your machine through Ollama, and the tools run in the open tab.
 
 - `useTools()` from `webmcpable/react` registers five tools over one basket.
-- The AI SDK lists those tools and calls them from the browser.
+- `localTools()` from `webmcpable/local` gives the page's own AI SDK chat the same tools, in any browser, with a signal that Stop cancels.
 - `ai-sdk-ollama` runs the model. You need no API key.
 - `ui-sdk-elements` supplies the theme, the approval dialog and the chat input.
 
@@ -18,8 +18,8 @@ ollama pull qwen3.5:4b
 pnpm dev
 ```
 
-Turn on `chrome://flags/#enable-webmcp-testing`, relaunch Chrome, and open
-http://127.0.0.1:5180. Set `OLLAMA_MODEL` to try another model that supports tools.
+Open http://127.0.0.1:5180 in any browser. To let outside agents call the same
+tools through WebMCP, turn on `chrome://flags/#enable-webmcp-testing` and relaunch Chrome. Set `OLLAMA_MODEL` to try another model that supports tools.
 
 ## Try
 
@@ -40,12 +40,12 @@ The till roll prints each call through `onCall`, with the text the model receive
 
 1. The page lists its tools and posts them with the messages to `/api/chat`.
 2. The server turns the definitions into tools with `createMCPTools` and streams from Ollama.
-3. The page runs each call through `document.modelContext` and posts the result back.
+3. The page runs each call through `localTools()` and posts the result back.
 
-Chrome returns a string result bare, and the AI SDK expects JSON.
-`src/model-context.ts` quotes the strings so refusals and errors reach the model.
+The chat passes its stop signal to each call, so Stop cancels a call in flight and
+closes an open approval. The model sees the shop's five tools.
 
 The chat route answers requests from this machine only. Add authentication before
 you deploy a version of it.
 
-`pnpm test` checks the basket and the adapter. `pnpm typecheck` checks the rest.
+`pnpm test` checks the basket. `pnpm typecheck` checks the rest.

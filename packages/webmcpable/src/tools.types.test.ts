@@ -3,7 +3,8 @@ import { describe, expectTypeOf, it } from 'vitest'
 import * as z from 'zod'
 import { localTools } from './local'
 import { useTools as useReactTools } from './react/index'
-import { tools } from './tools'
+import { defineTools, tools } from './tools';
+import type { ConfirmCall } from './tools';
 import { useTools as useVueTools } from './vue/index'
 
 // Inference here is fragile — it relies on reverse-mapped-type inference so
@@ -16,6 +17,7 @@ describe('tools() inference', () => {
         description: 'search',
         execute: (input) => {
           expectTypeOf(input).toEqualTypeOf<{ limit?: number | undefined; q: string; }>()
+
           return ''
         },
         input: z.object({ limit: z.number().optional(), q: z.string() }),
@@ -29,6 +31,7 @@ describe('tools() inference', () => {
         description: 'a',
         execute: (input) => {
           expectTypeOf(input).toEqualTypeOf<{ x: string }>()
+
           return ''
         },
         input: z.object({ x: z.string() }),
@@ -37,6 +40,7 @@ describe('tools() inference', () => {
         description: 'b',
         execute: (input) => {
           expectTypeOf(input).toEqualTypeOf<{ y: number }>()
+
           return ''
         },
         input: z.object({ y: z.number() }),
@@ -50,6 +54,7 @@ describe('tools() inference', () => {
         description: 'search',
         execute: (input) => {
           expectTypeOf(input).toEqualTypeOf<{ q: string }>()
+
           return ''
         },
         input: z.object({ q: z.string() }),
@@ -60,6 +65,7 @@ describe('tools() inference', () => {
         description: 'view',
         execute: (input) => {
           expectTypeOf(input).toEqualTypeOf<Record<string, unknown>>()
+
           return ''
         },
       },
@@ -67,6 +73,7 @@ describe('tools() inference', () => {
         description: 'raw',
         execute: (input) => {
           expectTypeOf(input).toEqualTypeOf<Record<string, unknown>>()
+
           return ''
         },
         input: { properties: { q: { type: 'string' } }, type: 'object' },
@@ -77,12 +84,14 @@ describe('tools() inference', () => {
   it('keeps it through the adapters', () => {
     const search = z.object({ q: z.string() })
     const view = { description: 'view', execute: () => '' }
+
     // Checked by the compiler, never called: the hooks need a component.
     const check = () => {
       localTools({ search: { description: 'search', execute: ({ q }) => q.length, input: search }, view })
       useReactTools({ search: { description: 'search', execute: ({ q }) => q.length, input: search }, view })
       useVueTools({ search: { description: 'search', execute: ({ q }) => q.length, input: search }, view })
     }
+
     expectTypeOf(check).toBeFunction()
   })
 
@@ -99,6 +108,7 @@ describe('tools() inference', () => {
         description: 'slow',
         execute: (_input, options) => {
           expectTypeOf(options.signal).toEqualTypeOf<AbortSignal>()
+
           return ''
         },
       },
@@ -114,10 +124,52 @@ describe('a schema typed as StandardJSONSchemaV1', () => {
         description: 'search',
         execute: (input) => {
           expectTypeOf(input).toEqualTypeOf<{ q: string }>()
+
           return ''
         },
         input: search,
         outputSchema: search,
+      },
+    })
+  })
+})
+
+describe('defineTools() inference', () => {
+  it('types handlers like tools(), and every entry point takes the result', () => {
+    const defs = defineTools({
+      search: {
+        description: 'search',
+        execute: (input) => {
+          expectTypeOf(input).toEqualTypeOf<{ q: string }>()
+
+          return ''
+        },
+        input: z.object({ q: z.string() }),
+      },
+      view: { description: 'view', execute: () => '' },
+    })
+
+    tools(defs)
+    localTools(defs)
+    // Never called: a hook cannot run here, and only its types are under test.
+    void (() => {
+      useReactTools(defs)
+      useVueTools(defs)
+    })
+  })
+})
+
+describe('confirm types', () => {
+  it('keeps ConfirmCall as it was, and gives a confirm function the signal', () => {
+    // Written before `signal` existed: must still compile.
+    const fixture: ConfirmCall = { description: 'd', descriptorChanged: false, input: {}, name: 'a' }
+    const legacy = (call: ConfirmCall) => call.name === fixture.name
+
+    tools({ a: { confirm: legacy, description: 'a', execute: () => '' } }, {
+      confirm: (call) => {
+        expectTypeOf(call.signal).toEqualTypeOf<AbortSignal>()
+
+        return true
       },
     })
   })

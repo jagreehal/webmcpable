@@ -129,7 +129,7 @@ export function installTestModelContext(): TestModelContext {
           { cause: error },
         )
       }
-      // oxlint-disable-next-line unicorn/prefer-structured-clone -- Chrome's semantics are JSON's, not structuredClone's
+      // Chrome's semantics are JSON's, not structuredClone's.
       const input: unknown = JSON.parse(json)
 
       if (options?.signal?.aborted) {throw options.signal.reason}
