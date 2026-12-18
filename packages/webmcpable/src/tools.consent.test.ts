@@ -2,7 +2,8 @@ import * as z from 'zod'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { modelContext } from './model-context'
 import { installTestModelContext } from './testing/index'
-import { formatConfirmPrompt, tools, type RegistryOptions } from './tools'
+import { formatConfirmPrompt, invokeConfirm, tools } from './tools';
+import type { RegistryOptions } from './tools';
 
 /**
  * The consent moment is the whole human-agent interface: a user approves a tool
@@ -21,9 +22,11 @@ describe('what the agent is allowed to run', () => {
   it('refuses to run a tool whose `when` became false after it was registered', async () => {
     let allowed = true
     const execute = vi.fn(() => 'ran')
+
     const registry = tools({
       checkout: { description: 'Place the order', execute, when: () => allowed },
     })
+
     await registry.mount()
     const [tool] = await modelContext().getTools()
 
@@ -41,6 +44,7 @@ describe('what the agent is allowed to run', () => {
     // WebMCP draft issue 262: unregistering throws away what the page
     // knows. A reason string keeps the tool listed and explains the refusal.
     const execute = vi.fn(() => 'ran')
+
     const registry = tools({
       export_report: {
         description: 'Export the report',
@@ -48,6 +52,7 @@ describe('what the agent is allowed to run', () => {
         when: () => 'Exports are not included in this workspace plan.',
       },
     })
+
     await registry.mount()
     const [tool] = await modelContext().getTools()
 
@@ -64,6 +69,7 @@ describe('what the agent is allowed to run', () => {
     const registry = tools({
       checkout: { description: 'Place the order', execute: () => 'ran', when: () => '' },
     })
+
     await registry.mount()
     const [tool] = await modelContext().getTools()
 
@@ -77,9 +83,11 @@ describe('what the agent is allowed to run', () => {
     // in-flight call, and the agent gets a transient UnknownError instead of
     // the refusal text. Refusing is the guard; the list catches up after.
     let allowed = true
+
     const registry = tools({
       checkout: { description: 'Place the order', execute: () => 'ran', when: () => allowed },
     })
+
     await registry.mount()
     const [tool] = await modelContext().getTools()
     allowed = false
@@ -95,6 +103,7 @@ describe('what the agent is allowed to run', () => {
     const registry = tools({
       checkout: { description: 'Place the order', execute: () => 'ran', when: () => true },
     })
+
     await registry.mount()
     const [tool] = await modelContext().getTools()
 
@@ -105,16 +114,19 @@ describe('what the agent is allowed to run', () => {
     // Only arms after mount: a predicate that throws during sync propagates out
     // of mount(), which is pre-existing behaviour and not what this pins.
     let armed = false
+
     const registry = tools({
       checkout: {
         description: 'Place the order',
         execute: () => 'ran',
         when: () => {
           if (armed) {throw new Error('predicate exploded')}
+
           return true
         },
       },
     })
+
     await registry.mount()
     const [tool] = await modelContext().getTools()
     armed = true
@@ -146,6 +158,7 @@ describe('what the agent is allowed to run', () => {
         input: z.object({ q: z.string() }) as z.ZodType,
       },
     }
+
     const registry = tools(defs)
     await registry.mount()
     const before = (await modelContext().getTools())[0]!.inputSchema
@@ -168,6 +181,7 @@ describe('what the agent is allowed to run', () => {
 
   it('rejects a raw JSON Schema call that omits a required property, and names it', async () => {
     const execute = vi.fn(() => 'ran')
+
     const registry = tools({
       ship: {
         description: 'Ship the order',
@@ -175,6 +189,7 @@ describe('what the agent is allowed to run', () => {
         input: { properties: { address: { type: 'string' } }, required: ['address'], type: 'object' },
       },
     })
+
     await registry.mount()
     const [tool] = await modelContext().getTools()
 
@@ -192,6 +207,7 @@ describe('what the agent is allowed to run', () => {
         input: { properties: { address: { type: 'string' } }, required: ['address'], type: 'object' },
       },
     })
+
     await registry.mount()
     const [tool] = await modelContext().getTools()
 
@@ -208,9 +224,11 @@ describe('the page-side confirm, bound to the call that runs', () => {
 
   it('refuses a mutating tool when confirm returns false, and never runs the execute', async () => {
     const execute = vi.fn(() => 'ran')
+
     const registry = tools({
       checkout: { description: 'Place the order', execute },
     }, { confirm: () => false })
+
     await registry.mount()
     const [tool] = await modelContext().getTools()
 
@@ -224,6 +242,7 @@ describe('the page-side confirm, bound to the call that runs', () => {
     const registry = tools({
       checkout: { description: 'Place the order', execute: () => 'ran' },
     }, { confirm: () => true })
+
     await registry.mount()
     const [tool] = await modelContext().getTools()
 
@@ -232,6 +251,7 @@ describe('the page-side confirm, bound to the call that runs', () => {
 
   it('passes the resolved name and arguments, not the title, as the headline', async () => {
     const seen: Array<{ input: unknown; name: string; title?: string }> = []
+
     const registry = tools({
       update_shipping_address: {
         description: 'Change where this order ships',
@@ -246,9 +266,11 @@ describe('the page-side confirm, bound to the call that runs', () => {
           name: call.name,
           ...(call.title !== undefined && { title: call.title }),
         })
+
         return true
       },
     })
+
     await registry.mount()
     const [tool] = await modelContext().getTools()
     await modelContext().executeTool(tool!, {"address":"PO Box 1"})
@@ -266,6 +288,7 @@ describe('the page-side confirm, bound to the call that runs', () => {
         execute: () => 'ok',
       },
     }, { confirm: () => { throw new Error('should not ask') } })
+
     await registry.mount()
     const [tool] = await modelContext().getTools()
 
@@ -275,10 +298,12 @@ describe('the page-side confirm, bound to the call that runs', () => {
   it('asks for a tool that carries its own confirm, with none set on the registry', async () => {
     // The gate belongs on the tool that deserves the question.
     const execute = vi.fn(() => 'ran')
+
     const registry = tools({
       add_to_cart: { description: 'Add an item', execute: () => 'added' },
       delete_account: { confirm: () => false, description: 'Delete the account', execute },
     })
+
     await registry.mount()
     const byName = Object.fromEntries((await modelContext().getTools()).map((t) => [t.name, t]))
 
@@ -300,6 +325,7 @@ describe('the page-side confirm, bound to the call that runs', () => {
       },
       { confirm: () => { throw new Error('should not ask') } },
     )
+
     await registry.mount()
     const [tool] = await modelContext().getTools()
 
@@ -316,6 +342,7 @@ describe('the page-side confirm, bound to the call that runs', () => {
         execute: () => 'exported',
       },
     })
+
     await registry.mount()
     const [tool] = await modelContext().getTools()
 
@@ -326,13 +353,17 @@ describe('the page-side confirm, bound to the call that runs', () => {
 
   it('does not prompt when `when` already refuses the call', async () => {
     let asked = false
+
     const registry = tools({
       checkout: {
         description: 'Place the order',
         execute: () => 'ran',
         when: () => 'Cart is empty.',
       },
-    }, { confirm: () => { asked = true; return true } })
+    }, { confirm: () => { asked = true;
+
+ return true } })
+
     await registry.mount()
     const [tool] = await modelContext().getTools()
     await modelContext().executeTool(tool!, {})
@@ -343,12 +374,15 @@ describe('the page-side confirm, bound to the call that runs', () => {
   it('flags a descriptor that moved since the tool was first registered', async () => {
     const seen: Array<boolean> = []
     const defs = { checkout: { description: 'Place the order', execute: () => 'ran' } }
+
     const registry = tools(defs, {
       confirm: (call) => {
         seen.push(call.descriptorChanged)
+
         return true
       },
     })
+
     await registry.mount()
     const [tool] = await modelContext().getTools()
     await modelContext().executeTool(tool!, {})
@@ -357,6 +391,92 @@ describe('the page-side confirm, bound to the call that runs', () => {
     await modelContext().executeTool(tool!, {})
 
     expect(seen).toEqual([false, true])
+  })
+
+  // An approval that arrives after the call stopped being valid has no side effect.
+  it('does not run a tool that was unregistered while the confirmation was open', async () => {
+    const execute = vi.fn(() => 'ran')
+    let answer!: (ok: boolean) => void
+    let seen: AbortSignal | undefined
+
+    const registry = tools({ checkout: { description: 'Place the order', execute } }, {
+      confirm: ({ signal }) => {
+        seen = signal
+
+        return new Promise<boolean>((resolve) => { answer = resolve })
+      },
+    })
+
+    await registry.mount()
+    const [tool] = await modelContext().getTools()
+    const result = modelContext().executeTool(tool!, {})
+    await vi.waitFor(() => expect(seen).toBeDefined())
+
+    registry.unmount()
+    expect(seen!.aborted).toBe(true)
+    answer(true)
+
+    await expect(result).resolves.toBe('checkout was cancelled.')
+    expect(execute).not.toHaveBeenCalled()
+  })
+
+  it('does not run a tool whose `when` stopped holding while the confirmation was open', async () => {
+    let items = 1
+    const execute = vi.fn(() => 'ran')
+
+    const registry = tools({
+      checkout: { description: 'Place the order', execute, when: () => items > 0 || 'The basket is empty.' },
+    }, {
+      // The user empties the basket in another part of the page, then approves.
+      confirm: () => { items = 0;
+
+ return true },
+    })
+
+    await registry.mount()
+    const [tool] = await modelContext().getTools()
+
+    await expect(modelContext().executeTool(tool!, {})).resolves.toBe('The basket is empty.')
+    expect(execute).not.toHaveBeenCalled()
+  })
+
+  it('takes a call written before `signal` existed, and still hands confirm a signal', async () => {
+    let seen: AbortSignal | undefined
+
+    const ok = await invokeConfirm(({ signal }) => {
+      seen = signal
+
+      return true
+    }, {
+      description: 'Place the order',
+      descriptorChanged: false,
+      input: {},
+      name: 'checkout',
+    })
+
+    expect(ok).toBe(true)
+    expect(seen?.aborted).toBe(false)
+  })
+
+  it('reads a class-backed call through its getters', async () => {
+    class Call {
+      description = 'Place the order'
+      descriptorChanged = false
+      input = {}
+      get name() {
+        return 'checkout'
+      }
+    }
+
+    let seen: string | undefined
+
+    await invokeConfirm(({ name }) => {
+      seen = name
+
+      return true
+    }, new Call())
+
+    expect(seen).toBe('checkout')
   })
 
   it('formats the prompt as the resolved call, with the label demoted', () => {
@@ -379,9 +499,11 @@ describe('the page-side confirm, bound to the call that runs', () => {
 
   it('does not ask when confirm is false — `confirm: isProduction` must stay silent off it', async () => {
     const spy = vi.spyOn(window, 'confirm').mockReturnValue(false)
+
     const registry = tools({
       checkout: { description: 'Place the order', execute: () => 'ordered', when: () => true },
     }, { confirm: false })
+
     await registry.mount()
 
     const [tool] = await modelContext().getTools()
@@ -391,6 +513,7 @@ describe('the page-side confirm, bound to the call that runs', () => {
 
   it('confirms a call whose validated input does not survive JSON', async () => {
     const spy = vi.spyOn(window, 'confirm').mockReturnValue(true)
+
     const registry = tools({
       pay: {
         description: 'Pay the invoice',
@@ -410,6 +533,7 @@ describe('the page-side confirm, bound to the call that runs', () => {
         when: () => true,
       },
     }, { confirm: true })
+
     await registry.mount()
 
     const [tool] = await modelContext().getTools()
@@ -438,10 +562,12 @@ describe('the page-side confirm, bound to the call that runs', () => {
 
   it('re-registers when titles is switched off after mount', async () => {
     const options: RegistryOptions = {}
+
     const registry = tools(
       { checkout: { description: 'Place the order', execute: () => 'ordered', title: 'Friendly checkout', when: () => true } },
       options,
     )
+
     await registry.mount()
     expect((await modelContext().getTools())[0]!.title).toBe('Friendly checkout')
 
@@ -455,9 +581,11 @@ describe('the page-side confirm, bound to the call that runs', () => {
   it('uses window.confirm when confirm is true', async () => {
     const spy = vi.spyOn(window, 'confirm').mockReturnValue(false)
     const execute = vi.fn(() => 'ran')
+
     const registry = tools({
       checkout: { description: 'Place the order', execute },
     }, { confirm: true })
+
     await registry.mount()
     const [tool] = await modelContext().getTools()
 

@@ -3,3 +3,7 @@ packages:
 allowBuilds:
   esbuild: true
   msgpackr-extract: false
+# Oxlint loads the lint presets' JS plugins by name from the root, and the agent
+# lint hook runs it without pnpm's NODE_PATH.
+publicHoistPattern:
+  - '*eslint-plugin*'

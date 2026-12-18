@@ -388,6 +388,42 @@ Prompt API explainer, and the
 conformance lane cannot run it without a Canary and a model download. Treat the
 shape as the explainer's until that changes.
 
+## The same tools, in your own chat
+
+A chat assistant inside your page reaches these tools in any browser.
+`localTools()` returns plain objects, so the same definitions drive any
+tool-calling loop.
+
+```ts
+import { defineTools, tools } from 'webmcpable'
+import { localTools } from 'webmcpable/local'
+
+const defs = defineTools({ /* the tools above */ })
+await tools(defs).mount()              // agents outside the page, where WebMCP exists
+
+const page = () => localTools(defs)    // your own chat, everywhere
+
+// Each turn: send the model the tools as they are now. JSON drops `execute`.
+const body = JSON.stringify({ messages, tools: page() })
+
+// Each call the model makes: run it, and send the text back as the tool result.
+const tool = page().find((t) => t.name === call.toolName)
+const output = tool
+  ? await tool.execute(call.input, { signal: stop.signal })
+  : `${call.toolName} is not available right now.`
+```
+
+`defineTools()` returns its argument, so one object goes to `tools()`,
+`useTools()` and `localTools()` with each handler typed from its own schema.
+
+Build the array per turn so the list follows `when`, as a registry's does. On
+the server each tool is a `name`, a `description` and an `inputSchema` with no
+handler, so the model's call comes back to the page. `signal` is your chat's
+stop button: it reaches `execute`, and it reaches `confirm` so an open
+dialogue can close.
+
+[`examples/ai-sdk-shop`](./examples/ai-sdk-shop) runs this loop with the AI SDK.
+
 ## Test without a supporting browser
 
 `webmcpable/testing` installs an in-memory `document.modelContext` and
@@ -555,7 +591,8 @@ What this library does is keep an honest site's tools honest:
   cannot promote a friendlier label over the name that runs.
 - `confirm` asks again on the execute path, bound to the resolved name and
   arguments. Read-only tools skip it. This is a second check, not a replacement
-  for the browser dialogue.
+  for the browser dialogue. A yes runs the tool only while the call is live, the
+  tool is registered and its `when` holds.
 - `doctor` fails the build on a description built by interpolation — the usual
   way user content becomes text an agent reads as instruction — and on an
   `exposedTo` origin the browser will refuse. It warns on a title that does not
@@ -651,8 +688,9 @@ tools({
 ```
 
 `execute` receives `(input, { signal })`. That signal aborts when the tool is
-unregistered, not when an agent cancels a call — see [the path an agent actually
-takes](#the-path-an-agent-actually-takes).
+unregistered and, from Chrome 154, when an agent cancels the call. See [the path
+an agent actually takes](#the-path-an-agent-actually-takes). A `confirm` function
+receives the same signal, so a dialogue you render closes when it aborts.
 
 `localTools()` takes the same definitions and returns a plain array for
 `LanguageModel.create({ tools })` — no registry, no lifecycle.

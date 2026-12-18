@@ -1,10 +1,15 @@
 import nkzw from '@nkzw/oxlint-config';
+import autoAntiSlop from 'auto-anti-slop';
 import { defineConfig } from 'oxlint';
 
 export default defineConfig({
+  ...autoAntiSlop,
   extends: [nkzw],
-  ignorePatterns: ['**/dist/**'],
+  // examples/ install separately from the workspace, and type-aware lint
+  // cannot load a tsconfig whose types are not installed.
+  ignorePatterns: [...autoAntiSlop.ignorePatterns, '**/dist/**', 'examples/**'],
   overrides: [
+    ...autoAntiSlop.overrides,
     {
       files: ['**/*.test.ts', '**/*.test.tsx', '**/demo/**', '**/e2e/**'],
       rules: {
@@ -24,6 +29,7 @@ export default defineConfig({
     },
   ],
   rules: {
+    ...autoAntiSlop.rules,
     // `import * as z from 'zod'` is the documented Zod v4 import.
     'import/no-namespace': 'off',
     // A library that swallows a registration failure is worse than a noisy one.

@@ -186,6 +186,27 @@ refuses at call time, so it cannot run something the user can no longer do) — 
 Prompt API tool use is undocumented outside the explainer and is not covered by
 the conformance lane. Treat the shape as provisional.
 
+## The same tools, in the page's own chat
+
+An assistant inside the page reaches the same tools in any browser. Declare them
+once with `defineTools()` (it returns its argument and keeps handler inference),
+register them with `tools(defs)`/`useTools(defs)` for outside agents, and give
+the chat loop `localTools(defs)`:
+
+```ts
+const page = () => localTools(defs)                 // rebuild per turn: follows `when`
+const body = JSON.stringify({ messages, tools: page() })   // JSON drops `execute`
+const tool = page().find((t) => t.name === call.toolName)
+const output = tool
+  ? await tool.execute(call.input, { signal: stop.signal })
+  : `${call.toolName} is not available right now.`
+```
+
+`signal` is the chat's stop button: it reaches `execute` and the `confirm`
+function, and a cancelled call returns `<name> was cancelled.`. A yes runs the
+tool only while the call is live and `when` holds. See `examples/ai-sdk-shop`
+for the loop with the AI SDK.
+
 ## Test without a browser
 
 ```ts
