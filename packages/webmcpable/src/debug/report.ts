@@ -38,7 +38,7 @@ export function buildReport(env: ReportEnvironment, rows: ReadonlyArray<ReportRo
     '## webmcpable debug report',
     '',
     `- userAgent: \`${env.userAgent}\``,
-    `- document.modelContext: ${env.supported ? 'present' : '**MISSING**'}`,
+    `- WebMCP: ${env.supported ? 'present' : '**MISSING**'}`,
     `- tools registered: ${rows.length}`,
     '',
   ]

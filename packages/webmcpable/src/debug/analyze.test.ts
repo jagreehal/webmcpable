@@ -62,6 +62,11 @@ describe('analyzeTool — will an agent be able to use this?', () => {
     expect(out[0]!.message).toContain('destructiveHint')
   })
 
+  it('accepts the enum hints Chrome 162 returns', () => {
+    const annotations = { audienceHint: 'unknown', effectHint: 'none', outputTrustHint: 'untrusted' }
+    expect(codes(analyzeTool({ ...base, annotations }))).not.toContain('unknown-annotation')
+  })
+
   it('accepts the annotations that do exist', () => {
     expect(
       analyzeTool({

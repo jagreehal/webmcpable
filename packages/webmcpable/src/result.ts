@@ -1,10 +1,16 @@
 /**
- * Normalises a handler's return value into what Chrome actually delivers to
- * the agent. Every rule here is measured in e2e/CHROME-CONFORMANCE.md.
+ * Normalises a handler's return value into a string or plain JSON data. Every
+ * rule here is measured in e2e/CHROME-CONFORMANCE.md. Data goes to the browser
+ * as data: Chrome 162 delivers a JSON string to a CDP client as text.
  */
 export type Handler<T> = () => T | Promise<T>
 
-export async function toToolResult(handler: Handler<unknown>): Promise<string> {
+/** `JSON.parse`, typed as what it returns. */
+export const parseJson: (json: string) => WebMCP.JsonValue = JSON.parse
+
+const isText = (value: unknown): value is string => typeof value === 'string'
+
+export async function toToolData(handler: Handler<unknown>): Promise<WebMCP.JsonValue> {
   let value: unknown
   try {
     value = await handler()
@@ -14,8 +20,17 @@ export async function toToolResult(handler: Handler<unknown>): Promise<string> {
     return `Error: ${error instanceof Error ? error.message : String(error)}`
   }
 
-  if (typeof value === 'string') {return value}
-  // Chrome serialises `undefined` to the literal string "undefined".
-  if (value === undefined) {return ''}
-  return JSON.stringify(value) ?? ''
+  if (isText(value)) {return value}
+
+  // Through JSON, so a `toJSON` or a later mutation resolves here. `undefined` becomes an
+  // empty string: older Chrome delivers it as the literal text "undefined".
+  return parseJson(JSON.stringify(value) ?? '""')
 }
+
+/** A normalised result as text, for `onCall` and the Prompt API. */
+export const resultText = (result: WebMCP.JsonValue): string =>
+  typeof result === 'string' ? result : JSON.stringify(result)
+
+/** The same result as text, for tools you register with the browser API yourself. */
+export const toToolResult = async (handler: Handler<unknown>): Promise<string> =>
+  resultText(await toToolData(handler))

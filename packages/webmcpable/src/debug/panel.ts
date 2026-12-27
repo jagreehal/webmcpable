@@ -1,4 +1,5 @@
 import { analyzeChange, analyzeContext, analyzeResult, analyzeTool, type Finding, type InspectedTool } from './analyze'
+import { resultText } from '../result'
 import { exampleInput } from './example'
 import { buildReport, type CallRecord, type ReportRow } from './report'
 
@@ -53,6 +54,11 @@ export const esc = (s: string) =>
     (c) => ({ "'": '&#39;', '"': '&quot;', '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]!,
   )
 
+const callTool = async (tool: WebMCP.Tool, input: WebMCP.ToolInput) =>
+  tool.execute
+    ? resultText(await tool.execute(input))
+    : document.modelContext!.executeTool(tool, input) // webmcpable-ignore
+
 export function mountDebugPanel(options: DebugPanelOptions = {}): { destroy(): void } {
   const host = document.createElement('div')
   host.className = 'webmcpable'
@@ -63,7 +69,11 @@ export function mountDebugPanel(options: DebugPanelOptions = {}): { destroy(): v
   let rows: Array<Row> = []
   const calls: Array<CallRecord> = []
 
-  const supported = Boolean(document.modelContext)
+  const mounted = new AbortController()
+  // The draft and Chrome 162 list tools through ToolSource, older Chrome through modelContext.
+  const source = window.ToolSource && new window.ToolSource(window, { signal: mounted.signal })
+  const supported = Boolean(source ?? document.modelContext)
+  const listTools = async () => source?.tools ?? document.modelContext!.getTools()
 
   async function refresh() {
     if (!supported) {return render()}
@@ -75,7 +85,7 @@ export function mountDebugPanel(options: DebugPanelOptions = {}): { destroy(): v
     const listed = navigator.modelContextTesting?.listTools() ?? []
     const schemaByName = new Map(listed.map((t) => [t.name, t.inputSchema]))
 
-    const tools: Array<InspectedTool> = (await document.modelContext!.getTools()).map((t) => {
+    const tools: Array<InspectedTool> = (await listTools()).map((t) => {
       const registered = t as typeof t & { annotations?: Record<string, unknown>; title?: string }
       return {
         description: t.description,
@@ -92,7 +102,7 @@ export function mountDebugPanel(options: DebugPanelOptions = {}): { destroy(): v
       const before = previous.get(tool.name)
       return {
         ...before,
-        // The browser fires `toolchange` without saying what moved, so the
+        // The browser reports a change without saying what moved, so the
         // previous descriptor is the only way to tell a swap from an update.
         findings: [
           ...analyzeTool(tool),
@@ -111,11 +121,13 @@ export function mountDebugPanel(options: DebugPanelOptions = {}): { destroy(): v
     row.lastInput = raw
     row.lastError = undefined
     row.lastResult = undefined
+
     try {
-      const tools = await document.modelContext!.getTools()
-      const target = tools.find((t) => t.name === row.tool.name)
+      const target = (await listTools()).find((t) => t.name === row.tool.name)
+      
       if (!target) {throw new Error('tool is no longer registered')}
-      const result = await document.modelContext!.executeTool(target, JSON.parse(raw || '{}')) // webmcpable-ignore
+
+      const result = await callTool(target, JSON.parse(raw || '{}'))
       row.lastResult = result
       row.resultFindings = analyzeResult(result)
     } catch (error) {
@@ -146,7 +158,7 @@ export function mountDebugPanel(options: DebugPanelOptions = {}): { destroy(): v
           .join('')}</div>`
 
     const body = !supported
-      ? `<div class="f error">document.modelContext is missing. Enable WebMCP in this browser, or use webmcpable/testing in tests.</div>`
+      ? `<div class="f error">WebMCP is missing. Enable it in this browser, or use webmcpable/testing in tests.</div>`
       : rows.length === 0
         ? `<div class="muted">No tools registered yet.</div>`
         : journal + rows
@@ -219,11 +231,16 @@ export function mountDebugPanel(options: DebugPanelOptions = {}): { destroy(): v
   })
 
   ;(options.container ?? document.body).append(host)
-  document.modelContext?.addEventListener('toolchange', () => void refresh())
+  const refreshOn = { signal: mounted.signal }
+  source?.addEventListener('change', () => void refresh(), refreshOn)
+
+  if (!source) {document.modelContext?.addEventListener('toolchange', () => void refresh(), refreshOn)}
+
   void refresh()
 
   return {
     destroy() {
+      mounted.abort()
       host.remove()
     },
   }

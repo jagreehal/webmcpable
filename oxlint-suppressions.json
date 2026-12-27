@@ -382,7 +382,7 @@
       "count": 1
     },
     "anti-slop/require-readable-spacing": {
-      "count": 15
+      "count": 12
     },
     "anti-slop/require-safety-comment-for-type-assertion": {
       "count": 2
@@ -400,7 +400,7 @@
       "count": 1
     },
     "typescript/no-non-null-assertion": {
-      "count": 4
+      "count": 3
     },
     "typescript/no-unnecessary-condition": {
       "count": 1
@@ -573,7 +573,7 @@
       "count": 1
     },
     "anti-slop/require-readable-spacing": {
-      "count": 3
+      "count": 1
     },
     "typescript/no-unnecessary-condition": {
       "count": 1
@@ -624,9 +624,6 @@
     }
   },
   "packages/webmcpable/src/testing/index.ts": {
-    "anti-slop/no-object-parameters": {
-      "count": 1
-    },
     "anti-slop/no-runtime-typeof": {
       "count": 4
     },
@@ -640,13 +637,13 @@
       "count": 3
     },
     "anti-slop/require-readable-spacing": {
-      "count": 29
+      "count": 18
     },
     "anti-slop/require-safety-comment-for-type-assertion": {
-      "count": 5
+      "count": 3
     },
     "complexity": {
-      "count": 2
+      "count": 1
     },
     "no-nested-ternary": {
       "count": 1
@@ -670,7 +667,7 @@
       "count": 2
     },
     "typescript/strict-boolean-expressions": {
-      "count": 3
+      "count": 1
     },
     "typescript/unbound-method": {
       "count": 1

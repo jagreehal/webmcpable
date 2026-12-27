@@ -1,10 +1,12 @@
 import { modelContext } from '../model-context'
 import { isPotentiallyTrustworthyOrigin } from '../origin'
+import { parseJson, resultText } from '../result'
 import { readInputSchema } from '../schema'
 
 /**
  * An in-memory `document.modelContext` that reproduces Chrome's real
- * behaviour — including its divergences from the W3C draft.
+ * behaviour — including its divergences from the W3C draft — with the draft's
+ * `toolManager`, `ToolSource` and `Tool.execute()` beside it.
  *
  * Every quirk here is measured in e2e/CHROME-CONFORMANCE.md.
  * This is what lets tools run in tests and CI with no browser flag.
@@ -25,6 +27,8 @@ interface Entry {
   outputSchema?: unknown
   title?: string
 }
+
+type HandlerResult = Awaited<ReturnType<Entry['execute']>>
 
 /** One `registerTool` call. Its identity stands in for Chrome's internal tool ID. */
 interface Registration {
@@ -47,6 +51,82 @@ const normaliseAnnotations = (annotations: Record<string, unknown>) => ({
   readOnlyHint: annotations['readOnlyHint'] === true,
   untrustedContentHint: annotations['untrustedContentHint'] === true,
 })
+
+/** The enum hints a `ToolSource` returns, all three once any annotations are sent. */
+const enumAnnotations = (annotations: NonNullable<Entry['annotations']>) => ({
+  audienceHint: annotations['audienceHint'] ?? 'unknown',
+  effectHint: annotations['effectHint'] ?? 'unknown',
+  outputTrustHint: annotations['outputTrustHint'] ?? 'unknown',
+})
+
+const hasMessage = (value: unknown): value is { message: unknown } =>
+  typeof value === 'object' && value !== null && 'message' in value
+
+/** What `Tool.execute()` rejects with when the handler throws. The draft gives it no public constructor. */
+class ToolExecutionError extends DOMException {
+  override readonly cause: unknown
+
+  constructor(cause: unknown) {
+    super(String(hasMessage(cause) ? cause.message : cause), 'ToolExecutionError')
+
+    try {
+      this.cause = structuredClone(cause)
+    } catch {
+      // The draft leaves `cause` undefined for a reason it cannot clone.
+      this.cause = undefined
+    }
+  }
+}
+
+/**
+ * Chrome serialises the input through JSON, so a Date arrives as a string, NaN
+ * as null, undefined properties vanish, and a cycle or BigInt throws. It takes
+ * an object (or array) and rejects anything else, including the JSON string
+ * 152-154 required.
+ */
+const parseInput = (input: WebMCP.ToolInput, method: string, parameter: number): WebMCP.JsonValue => {
+  if (typeof input !== 'object' || input === null) {
+    throw new TypeError(`${method}: parameter ${parameter} is not of type 'object'.`)
+  }
+
+  let json: string | undefined
+
+  try {
+    json = JSON.stringify(input)
+
+    if (json === undefined) {throw new TypeError('invalid input object: toJSON() returns undefined')}
+  } catch (error) {
+    throw new TypeError(`${method}: ${error instanceof Error ? error.message : String(error)}`, { cause: error })
+  }
+
+  // Chrome's semantics are JSON's, not structuredClone's.
+  return parseJson(json)
+}
+
+/** The draft resolves `undefined` to null, and refuses a result JSON cannot hold. */
+const jsonResult = (value: HandlerResult): WebMCP.JsonValue => {
+  if (value === undefined) {return null}
+
+  try {
+    // JSON.stringify gives undefined for a function, which JSON.parse refuses.
+    const json = JSON.stringify(value)
+
+    return parseJson(json)
+  } catch {
+    throw new DOMException('The tool result could not be serialized to JSON.', 'OperationError')
+  }
+}
+
+/** Defines a global and returns the way to put back what was there. */
+const replaceProperty = <T extends Document | Window>(object: T, key: keyof T, value: T[keyof T]): (() => void) => {
+  const previous = Object.getOwnPropertyDescriptor(object, key)
+  Object.defineProperty(object, key, { configurable: true, value })
+
+  return () => {
+    if (previous) {Object.defineProperty(object, key, previous)}
+    else {Reflect.deleteProperty(object, key)}
+  }
+}
 
 /** Chrome snapshots a schema as JSON at registration, so `toJSON` and later mutation both resolve then. */
 const schemaJson = (tool: Entry, member: 'inputSchema' | 'outputSchema'): string | undefined => {
@@ -87,111 +167,152 @@ export function installTestModelContext(): TestModelContext {
   const registry = new Map<string, Registration>()
   const registrations = new WeakMap<object, Registration>()
   const calls: Array<RecordedCall> = []
-  const previous = Object.getOwnPropertyDescriptor(document, 'modelContext')
-
   const target = new EventTarget()
+
+  /** Runs the handler. `wrap` turns what it threw into what the caller sees. */
+  const invoke = async (
+    { tool }: Registration,
+    { input, signal }: { input: WebMCP.JsonValue; signal: AbortSignal | undefined },
+    wrap: (cause: unknown) => Error,
+  ): Promise<HandlerResult> => {
+    const aborted = () => signal?.aborted === true
+
+    if (aborted()) {throw signal?.reason}
+
+    try {
+      // Chrome passes `(input, { signal })`. Aborting the caller's signal
+      // rejects the call but leaves the handler's signal untouched; only
+      // a CDP cancel aborts it, and the fake has no CDP.
+      const running = Promise.resolve(tool.execute(input, { signal: new AbortController().signal }))
+
+      return await (signal
+        ? Promise.race([
+            running,
+            new Promise((_, reject) =>
+              signal.addEventListener('abort', () => reject(signal.reason), { once: true }),
+            ),
+          ])
+        : running)
+    } catch (error) {
+      if (aborted() && error === signal?.reason) {throw error}
+
+      throw wrap(error)
+    }
+  }
+
+  const requireLive = (registration: Registration) => {
+    if (registry.get(registration.tool.name) !== registration) {
+      throw new DOMException('The requested tool was not found or is not accessible.', 'NotFoundError')
+    }
+  }
+
+  /** The draft's `Tool.execute()`, measured in Chrome 162. */
+  async function execute(this: WebMCP.Tool, inputObject: WebMCP.ToolInput = {}, options?: WebMCP.ModelContextExecuteToolOptions) {
+    const method = "Failed to execute 'execute' on 'Tool'"
+    const registration = registrations.get(this)
+
+    if (!registration) {throw new TypeError(`${method}: Illegal invocation`)}
+
+    const input = parseInput(inputObject, method, 1)
+    requireLive(registration)
+    const value = await invoke(registration, { input, signal: options?.signal }, (cause) => new ToolExecutionError(cause))
+    const result = jsonResult(value)
+    calls.push({ input, name: registration.tool.name, result: resultText(result) })
+
+    return result
+  }
+
+  //  - schemas are parsed from the JSON taken at registration
+  //  - schemas and `annotations` are null when not sent
+  //  - `title` defaults to an empty string
+  //  - `source` replaces the `window` of 159 and earlier
+  const toTool = (registration: Registration, annotations: typeof enumAnnotations | typeof normaliseAnnotations) => {
+    const { inputSchema, outputSchema, tool: t } = registration
+    const tool = createTool({
+      annotations: t.annotations ? (annotations(t.annotations) as WebMCP.ToolAnnotations) : null,
+      description: t.description,
+      execute,
+      inputSchema: parseSchema(inputSchema),
+      name: t.name,
+      origin: location.origin,
+      outputSchema: parseSchema(outputSchema),
+      source: window,
+      title: t.title ?? '',
+    })
+    registrations.set(tool, registration)
+
+    return tool
+  }
+
+  /** Lexicographical, in both APIs. */
+  const sorted = () =>
+    [...registry.values()].sort(({ tool: a }, { tool: b }) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+
+  /** The draft's `ToolSource`, for this window only: the fake has one document. */
+  class ToolSource extends EventTarget implements WebMCP.ToolSource {
+    onchange: ((event: Event) => void) | null = null
+    readonly source: WindowProxy
+    tools: ReadonlyArray<WebMCP.Tool> = Object.freeze([])
+    #listed: Array<Registration> = []
+
+    constructor(source: WindowProxy, { signal }: WebMCP.ToolSourceOptions = {}) {
+      super()
+      this.source = source
+      this.addEventListener('change', (event) => this.onchange?.(event))
+
+      if (source !== window || signal?.aborted === true) {return}
+
+      // The list arrives after the constructor returns, as in Chrome.
+      const update = () => queueMicrotask(() => this.#list(signal?.aborted === true ? [] : sorted()))
+      target.addEventListener('toolchange', update, signal ? { signal } : {})
+      signal?.addEventListener('abort', () => this.#list([]), { once: true })
+      update()
+    }
+
+    /** Keeps the `Tool` objects, and stays silent, when the registrations are the same. */
+    #list(next: Array<Registration>) {
+      if (next.length === this.#listed.length && next.every((entry, index) => entry === this.#listed[index])) {return}
+
+      this.#listed = next
+      this.tools = Object.freeze(next.map((registration) => toTool(registration, enumAnnotations)))
+      this.dispatchEvent(new Event('change'))
+    }
+  }
 
   const modelContext = {
     addEventListener: target.addEventListener.bind(target),
     dispatchEvent: target.dispatchEvent.bind(target),
     async executeTool(
       tool: WebMCP.Tool,
-      inputArguments: object = {},
+      inputArguments: WebMCP.ToolInput = {},
       options?: { signal?: AbortSignal },
     ) {
+      const method = "Failed to execute 'executeTool' on 'ModelContext'"
       const registration = registrations.get(tool)
-      if (!registration) {
-        throw new TypeError(
-          "Failed to execute 'executeTool' on 'ModelContext': parameter 1 is not of type 'Tool'.",
-        )
-      }
-      const entry = registration.tool
-      if (registry.get(entry.name) !== registration) {
-        throw new DOMException('The requested tool was not found or is not accessible.', 'NotFoundError')
-      }
 
-      // Chrome takes an object (or array) and rejects anything else, including
-      // the JSON string 152-154 required. Omitted input is `{}`.
-      if (typeof inputArguments !== 'object' || inputArguments === null) {
-        throw new TypeError(
-          "Failed to execute 'executeTool' on 'ModelContext': parameter 2 is not of type 'object'.",
-        )
-      }
-      // Chrome serialises the input through JSON, so a Date arrives as a string,
-      // NaN as null, undefined properties vanish, and a cycle or BigInt throws.
-      let json: string | undefined
-      try {
-        json = JSON.stringify(inputArguments)
-        if (json === undefined) {throw new TypeError('invalid input object: toJSON() returns undefined')}
-      } catch (error) {
-        throw new TypeError(
-          `Failed to execute 'executeTool' on 'ModelContext': ${(error as Error).message}`,
-          { cause: error },
-        )
-      }
-      // Chrome's semantics are JSON's, not structuredClone's.
-      const input: unknown = JSON.parse(json)
+      if (!registration) {throw new TypeError(`${method}: parameter 1 is not of type 'Tool'.`)}
 
-      if (options?.signal?.aborted) {throw options.signal.reason}
-
-      let value: unknown
-      try {
-        // Chrome passes `(input, { signal })`. Aborting the caller's signal
-        // rejects `executeTool` but leaves the handler's signal untouched; only
-        // a CDP cancel aborts it, and the fake has no CDP.
-        const running = Promise.resolve(entry.execute(input, { signal: new AbortController().signal }))
-        const { signal } = options ?? {}
-        value = await (signal
-          ? Promise.race([
-              running,
-              new Promise((_, reject) =>
-                signal.addEventListener('abort', () => reject(signal.reason), { once: true }),
-              ),
-            ])
-          : running)
-      } catch (error) {
-        if (options?.signal?.aborted && error === options.signal.reason) {throw error}
-        // Chrome discards the original message. Reproduce that, so nobody
-        // builds an error strategy that only works in tests.
-        throw new DOMException(
+      requireLive(registration)
+      const input = parseInput(inputArguments, method, 2)
+      // Chrome 161 and earlier discard the original message. Reproduce that, so
+      // nobody builds an error strategy that only works in tests.
+      const value = await invoke(registration, { input, signal: options?.signal }, () =>
+        new DOMException(
           'Tool was executed but the invocation failed. For example, the script function threw an error',
           'UnknownError',
-        )
-      }
+        ))
 
       const serialised = typeof value === 'string' ? value : String(JSON.stringify(value))
       // Chrome substitutes a canned message for an empty result — and only for
       // the empty string. Whitespace, 0, false and null pass through.
       const result = serialised === '' ? 'Operation succeeded' : serialised
-      calls.push({ input, name: entry.name, result })
+      calls.push({ input, name: registration.tool.name, result })
+
       return result
     },
 
     async getTools() {
-      // Reproduce Chrome 160's Tool, quirks included:
-      //  - schemas are parsed from the JSON taken at registration
-      //  - schemas and `annotations` are null when not sent
-      //  - `title` defaults to an empty string
-      //  - `source` replaces the `window` of 159 and earlier
-      //  - unknown annotations are stripped, the four in the draft normalised
-      //  - tools come back in lexicographical order
-      return [...registry.values()]
-        .sort(({ tool: a }, { tool: b }) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
-        .map((registration) => {
-          const { inputSchema, outputSchema, tool: t } = registration
-          const tool = createTool({
-            annotations: t.annotations ? normaliseAnnotations(t.annotations) : null,
-            description: t.description,
-            inputSchema: parseSchema(inputSchema),
-            name: t.name,
-            origin: location.origin,
-            outputSchema: parseSchema(outputSchema),
-            source: window,
-            title: t.title ?? '',
-          })
-          registrations.set(tool, registration)
-          return tool
-        })
+      return sorted().map((registration) => toTool(registration, normaliseAnnotations))
     },
 
     async registerTool(tool: Entry, options?: RegisterOptions) {
@@ -271,17 +392,17 @@ export function installTestModelContext(): TestModelContext {
     waitForToolsUntil: modelContext.waitForToolsUntil,
   }
 
-  const previousManager = Object.getOwnPropertyDescriptor(window, 'toolManager')
-  Object.defineProperty(document, 'modelContext', { configurable: true, value: modelContext })
-  Object.defineProperty(window, 'toolManager', { configurable: true, value: toolManager })
+  const restore = [
+    replaceProperty(document, 'modelContext', modelContext),
+    replaceProperty(window, 'toolManager', toolManager),
+    replaceProperty(window, 'ToolSource', ToolSource),
+    replaceProperty(window, 'ToolExecutionError', ToolExecutionError),
+  ]
 
   return {
     calls,
     uninstall() {
-      if (previous) {Object.defineProperty(document, 'modelContext', previous)}
-      else {delete (document as { modelContext?: unknown }).modelContext}
-      if (previousManager) {Object.defineProperty(window, 'toolManager', previousManager)}
-      else {delete (window as { toolManager?: unknown }).toolManager}
+      for (const undo of restore) {undo()}
     },
   }
 }

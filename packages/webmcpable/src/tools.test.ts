@@ -146,6 +146,30 @@ describe('tools()', () => {
       expect(await names()).toEqual(['a'])
     })
 
+    it('sends the options in the tool as well, where Chrome 162 reads them', async () => {
+      const registerTool = vi.spyOn(window.toolManager!, 'registerTool')
+      const exposedTo = ['https://agent.example']
+      const r = tools({ a: { description: 'a', execute: () => 'a', exposedTo } })
+      await r.mount()
+      const [tool, options] = registerTool.mock.calls[0]!
+      expect(tool).toMatchObject({ exposedTo, exposedToOrigins: exposedTo })
+      expect(options).toMatchObject({ exposedTo, exposedToOrigins: exposedTo })
+      expect(tool.signal).toBe(options!.signal)
+      r.unmount()
+      expect(tool.signal!.aborted).toBe(true)
+    })
+
+    it.each([
+      [{ readOnlyHint: true }, { effectHint: 'none' }],
+      [{ consequentialHint: true, readOnlyHint: true }, { effectHint: 'consequential' }],
+      [{ debugging: true, untrustedContentHint: true }, { audienceHint: 'developer', outputTrustHint: 'untrusted' }],
+      [{ readOnlyHint: false }, {}],
+    ])('sends %o with the enum hints of the draft', async (annotations, hints) => {
+      const registerTool = vi.spyOn(window.toolManager!, 'registerTool')
+      await tools({ a: { annotations, description: 'a', execute: () => 'a' } }).mount()
+      expect(registerTool.mock.calls[0]![0].naturalLanguageProperties!.annotations).toEqual({ ...annotations, ...hints })
+    })
+
     it('falls back to document.modelContext in a Chrome without toolManager', async () => {
       delete (window as { toolManager?: unknown }).toolManager
       const registerTool = vi.spyOn(modelContext(), 'registerTool')
