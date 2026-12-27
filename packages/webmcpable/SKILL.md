@@ -37,7 +37,7 @@ is safe to ship to every browser.
 `confirm` on a tool asks before that one runs, whatever the registry says — put
 it on `delete_account` rather than on every mutation. It wins over
 `readOnlyHint`. `onCall` on the registry reports every resolved call as
-`{ name, input, result, ms }`, where `result` is the string the agent got,
+`{ name, input, result, ms }`, where `result` is what the agent got, as text,
 refusals included, for logging an agent's traffic in production.
 
 `input` takes Zod 4, ArkType, any Standard JSON Schema (such as Effect via
@@ -77,8 +77,13 @@ mount from a module script, after an `await`, or in a framework effect, inline
 Chrome 161 registers tools through `window.toolManager`, and the registry uses
 it when present. A tool's title, description, schemas and annotations go in
 `naturalLanguageProperties`, and a tool without `outputSchema` sends `{}`. Older
-Chrome registers through `document.modelContext`. Discovery and `executeTool()`
-stay on `document.modelContext` in both.
+Chrome registers through `document.modelContext`. `getTools()` and `executeTool()`
+stay on `document.modelContext` in both. Chrome 162 adds the draft's replacements,
+`ToolSource` and `Tool.execute()`.
+
+The registry translates annotations and `exposedTo` to the names Chrome 162 and
+the draft use (`effectHint`, `outputTrustHint`, `audienceHint`,
+`exposedToOrigins`). Write the `webmcpable` names below.
 
 Only four annotations exist: `readOnlyHint`, `untrustedContentHint`,
 `consequentialHint`, and `debugging`. Set `untrustedContentHint` on any tool
@@ -95,8 +100,8 @@ reference client. Measured in Chrome 152:
 
 | In the page | What the client gets |
 | --- | --- |
-| `return { count: 3 }` | `output: { "count": 3 }`, structured — Chrome parses what webmcpable serialised |
-| `return undefined` | `output: "Operation succeeded"` |
+| `return { count: 3 }` | `output: { "count": 3 }`, structured — webmcpable returns data and Chrome keeps it |
+| `return undefined` | `output: "Operation succeeded"`, or `""` in Chrome 162 |
 | `throw new Error('out of stock')` | `status: "Completed"`, `output: "Error: out of stock"` |
 | a tool registered in a same-origin child frame | nothing — never advertised, no error |
 
@@ -239,6 +244,11 @@ Chrome 158 and later return `Tool` objects from `getTools()`:
   in Chrome 160.
 - Pass `executeTool()` the `Tool` you got from `getTools()`. A copy gives a
   `TypeError`, and a `Tool` you have since unregistered gives a `NotFoundError`.
+
+The fake also installs the draft's `ToolSource` and `Tool.execute()`, as in Chrome
+162. `new ToolSource(window).tools` starts empty and fills before its `change`
+event. `tool.execute(input)` resolves to a JSON value and rejects with a
+`ToolExecutionError` when the handler throws.
 
 For an end-to-end test, the fake has to be in the *browser*, not the test
 process — and Playwright's bundled Chromium has no WebMCP at all. Use

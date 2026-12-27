@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { toToolResult } from './result'
+import { toToolData, toToolResult } from './result'
 
 // Every expectation here is measured Chrome behaviour, re-confirmed on 155.
 // Re-run the conformance lane before changing one (`pnpm --filter webmcpable test:conformance`).
@@ -35,5 +35,24 @@ describe('toToolResult', () => {
 
   it('awaits async handlers', async () => {
     expect(await toToolResult(async () => 'later')).toBe('later')
+  })
+})
+
+describe('toToolData', () => {
+  it('returns objects as plain JSON data', async () => {
+    expect(await toToolData(() => ({ a: 1, at: new Date(0), gone: undefined }))).toEqual({ a: 1, at: '1970-01-01T00:00:00.000Z' })
+  })
+
+  it('leaves a string that holds JSON as a string', async () => {
+    expect(await toToolData(() => '{"a":1}')).toBe('{"a":1}')
+  })
+
+  it('keeps null and numbers', async () => {
+    expect(await toToolData(() => null)).toBeNull()
+    expect(await toToolData(() => 42)).toBe(42)
+  })
+
+  it.each([undefined, () => 'x'])('maps %s, which JSON drops, to an empty string', async (value) => {
+    expect(await toToolData(() => value)).toBe('')
   })
 })

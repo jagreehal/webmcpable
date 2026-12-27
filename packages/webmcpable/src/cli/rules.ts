@@ -59,7 +59,7 @@ const RULES: Array<Rule> = [
   },
   {
     code: 'unknown-annotation',
-    fix: 'The draft defines `consequentialHint`, `debugging`, `readOnlyHint`, and `untrustedContentHint`.',
+    fix: 'Use `consequentialHint`, `debugging`, `readOnlyHint`, or `untrustedContentHint`.',
     message: (m) =>
       `\`${m[1]}\` is not defined by the WebMCP draft and is silently ignored by the browser.`,
     pattern: new RegExp(`\\b(${INVENTED_ANNOTATIONS.join('|')})\\s*:`, 'g'),

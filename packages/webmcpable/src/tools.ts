@@ -1,6 +1,6 @@
 import type { StandardJSONSchemaV1, StandardSchemaV1 } from '@standard-schema/spec'
 import { modelContext, toolManager } from './model-context'
-import { toToolResult } from './result'
+import { resultText, toToolData } from './result'
 
 /** Anything we can turn into a JSON Schema: a Standard Schema, a Standard JSON Schema, or JSON Schema itself. */
 export type InputSchema = StandardSchemaV1 | StandardJSONSchemaV1 | Record<string, unknown>
@@ -71,7 +71,7 @@ export interface CallEvent {
   ms: number
   name: string
   /**
-   * Exactly the string the agent received. A refusal, a validation failure and
+   * What the agent received, as text: JSON for a structured result. A refusal, a validation failure and
    * a thrown handler all reach the agent as text, so they all arrive here —
    * `result.startsWith('Error: ')` is the classification on offer.
    */
@@ -425,7 +425,7 @@ export function toolExecutor(
   fallbackSignal: AbortSignal = neverAborts(),
   /** The serialized JSON Schema registered for this tool, so the required check matches what the agent was shown. */
   inputSchema: Record<string, unknown> = serializedJsonSchema(def.input),
-): (input: unknown, callOptions?: { signal: AbortSignal }) => Promise<string> {
+): (input: unknown, callOptions?: { signal: AbortSignal }) => Promise<WebMCP.JsonValue> {
   const title = effectiveTitle(def, options.titles)
   // A copy, so edits to an exposed inputSchema (localTools returns it) leave this check alone.
   const required = Array.isArray(inputSchema.required) ? [...inputSchema.required] : undefined
@@ -438,7 +438,7 @@ export function toolExecutor(
    */
   const underSignal = async (
     callSignal: AbortSignal | undefined,
-    run: (signal: AbortSignal, aborted: () => boolean) => Promise<string>,
+    run: (signal: AbortSignal, aborted: () => boolean) => Promise<WebMCP.JsonValue>,
   ) => {
     if (!callSignal) {return run(fallbackSignal, () => fallbackSignal.aborted)}
 
@@ -465,7 +465,7 @@ export function toolExecutor(
     // *returned* as text or the agent learns nothing.
     if ('error' in parsed) {return parsed.error}
 
-    return toToolResult(async () => {
+    return toToolData(async () => {
       // `when` is what makes the tool list mirror the UI. Checking it
       // only at registration leaves a window between revalidations
       // where a tool the user can no longer reach is still callable.
@@ -532,7 +532,7 @@ export function toolExecutor(
     const result = await resolve(raw, callOptions)
 
     try {
-      onCall({ input: raw, ms: Date.now() - started, name, result })
+      onCall({ input: raw, ms: Date.now() - started, name, result: resultText(result) })
     } catch {
       // The call has already resolved; a broken sink does not change that.
     }
@@ -568,6 +568,45 @@ const holdReadiness = (): (() => void) => {
   }
 
   return release
+}
+
+/** The enum hints that replace the boolean ones in the draft and in Chrome 162. */
+const enumHints = (annotations: ToolAnnotations): WebMCP.ToolManagerAnnotations => ({
+  ...(annotations.readOnlyHint === true && { effectHint: 'none' }),
+  // After readOnlyHint, so a tool marked with both keeps the cautious hint.
+  ...(annotations.consequentialHint === true && { effectHint: 'consequential' }),
+  ...(annotations.untrustedContentHint === true && { outputTrustHint: 'untrusted' }),
+  ...(annotations.debugging === true && { audienceHint: 'developer' }),
+})
+
+/** Registers through `window.toolManager`, or `document.modelContext` in older Chrome. */
+const registerTool = (
+  tool: WebMCP.ModelContextTool & { inputSchema: object },
+  options: WebMCP.ModelContextRegisterToolOptions,
+): Promise<void> => {
+  const manager = toolManager()
+
+  if (!manager) {return modelContext().registerTool(tool, options)}
+
+  // ToolManager requires an output schema; `{}` allows any result.
+  const { annotations, execute, name, outputSchema = {}, ...properties } = tool
+  // Chrome 161 reads `exposedTo` and the boolean hints. Each browser ignores the members it does not know.
+  const managerOptions = { ...options, ...(options.exposedTo && { exposedToOrigins: options.exposedTo }) }
+
+  return manager.registerTool(
+    {
+      // Measured in Chrome 162: it reads these from the tool and ignores the second argument.
+      ...managerOptions,
+      execute,
+      name,
+      naturalLanguageProperties: {
+        ...properties,
+        ...(annotations && { annotations: { ...annotations, ...enumHints(annotations) } }),
+        outputSchema,
+      },
+    },
+    managerOptions,
+  )
 }
 
 /**
@@ -613,26 +652,21 @@ export function tools(defs: Record<string, ToolDef>, options: RegistryOptions = 
         inputSchema,
       )
 
-      const properties = {
-        description: def.description,
-        ...(title !== undefined && { title }),
-        inputSchema,
-        ...(def.annotations && { annotations: def.annotations }),
-      }
-
-      const registerOptions = {
-        signal: controller.signal,
-        ...(def.exposedTo && { exposedTo: def.exposedTo }),
-      }
-
-      const manager = toolManager()
-      await (manager
-        ? // ToolManager requires an output schema; `{}` allows any result.
-          manager.registerTool({ execute, name, naturalLanguageProperties: { ...properties, outputSchema: outputSchema ?? {} } }, registerOptions)
-        : modelContext().registerTool(
-            { ...properties, execute, name, ...(outputSchema && { outputSchema }) },
-            registerOptions,
-          ))
+      await registerTool(
+        {
+          description: def.description,
+          ...(title !== undefined && { title }),
+          execute,
+          inputSchema,
+          name,
+          ...(outputSchema && { outputSchema }),
+          ...(def.annotations && { annotations: def.annotations }),
+        },
+        {
+          signal: controller.signal,
+          ...(def.exposedTo && { exposedTo: def.exposedTo }),
+        },
+      )
 
       // unmount() may already have cleared firstSeen.
       if (!controller.signal.aborted && !firstSeen.has(name)) {firstSeen.set(name, key)}

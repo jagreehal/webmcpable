@@ -13,10 +13,13 @@ export interface Finding {
   severity: 'error' | 'warning'
 }
 
-/** The four annotations the draft defines. */
+/** The hints the draft defines, and the boolean ones Chrome 161 and earlier return. */
 const KNOWN_ANNOTATIONS = new Set([
+  'audienceHint',
   'consequentialHint',
   'debugging',
+  'effectHint',
+  'outputTrustHint',
   'readOnlyHint',
   'untrustedContentHint',
 ])
@@ -192,7 +195,7 @@ export function analyzeTool(tool: InspectedTool): Array<Finding> {
     if (!KNOWN_ANNOTATIONS.has(key)) {
       findings.push({
         code: 'unknown-annotation',
-        message: `\`${key}\` is not in the WebMCP draft and is silently ignored. Only consequentialHint, debugging, readOnlyHint, and untrustedContentHint exist.`,
+        message: `\`${key}\` is not in the WebMCP draft and is silently ignored. Use consequentialHint, debugging, readOnlyHint, or untrustedContentHint.`,
         severity: 'error',
       })
     }

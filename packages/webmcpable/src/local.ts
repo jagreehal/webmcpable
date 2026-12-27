@@ -1,3 +1,4 @@
+import { resultText } from './result';
 import { serializedJsonSchema, toolExecutor } from './tools';
 import type { RegistryOptions, ToolDef } from './tools';
 
@@ -57,7 +58,8 @@ export function localTools(
         description: def.description,
         // The caller's own signal goes through untouched: the executor reads its
         // `aborted` flag, which no listener can suppress and no event can fake.
-        execute: (input, call) => execute(input, call?.signal ? { signal: call.signal } : undefined),
+        execute: async (input, call) =>
+          resultText(await execute(input, call?.signal ? { signal: call.signal } : undefined)),
         inputSchema,
         name,
       },

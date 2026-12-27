@@ -121,9 +121,10 @@ re-runs them against a newer Chrome.
 ### Tool results
 
 A handler returns a string, a JSON-compatible value, or `undefined`.
-`webmcpable` passes strings through, serializes other values as JSON, and maps
-`undefined` to an empty result. Chrome presents that empty result as
-`"Operation succeeded"`.
+`webmcpable` passes strings through, returns other values as plain JSON data, and
+maps `undefined` to an empty string. Chrome 161 and earlier present that empty
+string as `"Operation succeeded"`. Chrome 162 delivers it as it is, so return a
+short confirmation from a tool that has nothing else to say.
 
 Chrome replaces a thrown error with a generic `UnknownError`. `webmcpable`
 catches it and returns `Error: <message>`, so the agent reads what went wrong.
@@ -181,9 +182,9 @@ That crossing has rules the in-page API does not, all measured in
 
 | In the page | What a client sees |
 | --- | --- |
-| `return { count: 3 }` | `output: { "count": 3 }` — structured. Chrome parses the JSON `webmcpable` serialised |
+| `return { count: 3 }` | `output: { "count": 3 }` — structured. `webmcpable` returns data, and Chrome keeps it as data |
 | `return 'Added'` | `output: "Added"` |
-| `return undefined` | `output: "Operation succeeded"` |
+| `return undefined` | `output: "Operation succeeded"`, or `""` in Chrome 162 |
 | `throw new Error('out of stock')` | `status: "Completed"`, `output: "Error: out of stock"` |
 | a tool registered in a same-origin child frame | *nothing*. Never advertised |
 
@@ -256,6 +257,17 @@ draft defines, and sends each tool's title, description, schemas and annotations
 as `naturalLanguageProperties`. Chrome 161 requires an `outputSchema`, so a tool
 without one sends `{}` and `getTools()` reports `{}`. Older Chrome registers
 through `document.modelContext`.
+
+Chrome 162 and the draft describe a tool with `effectHint`, `outputTrustHint` and
+`audienceHint`, and rename `exposedTo` to `exposedToOrigins`. Keep writing the
+`webmcpable` names: the registry sends both forms.
+
+| You write | Chrome 162 reads |
+| --- | --- |
+| `readOnlyHint: true` | `effectHint: 'none'` |
+| `consequentialHint: true` | `effectHint: 'consequential'` |
+| `untrustedContentHint: true` | `outputTrustHint: 'untrusted'` |
+| `debugging: true` | `audienceHint: 'developer'` |
 
 Call `registry.revalidate()` after state changes. The framework adapters below
 call it for you as their framework updates.
@@ -462,6 +474,20 @@ tool omits them. Pass `executeTool()` the `Tool` you got from `getTools()`: a co
 gives a `TypeError`, and a `Tool` you have since unregistered gives a
 `NotFoundError`.
 
+Chrome 162 and the draft list tools with `ToolSource` and run them with
+`Tool.execute()`. The harness installs both, so your tests can use either API:
+
+```ts
+const source = new ToolSource(window)
+await new Promise((resolve) => source.addEventListener('change', resolve, { once: true }))
+
+const result = await source.tools[0].execute({ address: '12 High St' })
+```
+
+`execute()` resolves to a JSON value, where `executeTool()` resolves to a string.
+A handler that throws rejects it with a `ToolExecutionError` carrying the message
+and `cause`.
+
 ### End-to-end, in Playwright
 
 `webmcpable/testing` puts the fake in the *test* process, which is all a
@@ -622,7 +648,7 @@ tools(defs, {
 })
 ```
 
-`input` is what the agent sent and `result` is exactly the string it received,
+`input` is what the agent sent and `result` is what it received, as text,
 so a refusal from `when`, a validation failure and a thrown handler all arrive
 here alongside the successes — the tool an agent keeps being refused is as
 worth seeing as the one it runs. A throw from your sink is swallowed, so
@@ -635,8 +661,8 @@ import { mountDebugPanel } from 'webmcpable/debug'
 mountDebugPanel()
 ```
 
-The panel lists every registered tool next to the result string an agent
-receives. It flags MCP envelopes, thin descriptions, undescribed parameters,
+The panel lists every registered tool next to the result an agent receives, as
+text. It uses `ToolSource` where the browser has it. It flags MCP envelopes, thin descriptions, undescribed parameters,
 invalid names, descriptions phrased as instructions to the agent, a `title` that
 does not match the name, and tools redefined under a name the agent already had.
 It flags a document that is a child frame, whose tools a client may never be
@@ -659,7 +685,7 @@ interpolation; a tool that navigates away before its result is delivered.
 
 Set `annotations: { untrustedContentHint: true }` on a tool that returns user
 content or anything fetched from elsewhere, and `readOnlyHint: true` on one that
-changes nothing — the second also skips `confirm`. The draft also defines
+changes nothing — the second also skips `confirm`. There is also
 `consequentialHint`, for a tool that pays, books, deletes, or sends, and
 `debugging`.
 
