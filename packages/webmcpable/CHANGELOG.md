@@ -1,5 +1,11 @@
 # webmcpable
 
+## 0.13.0
+
+### Minor Changes
+
+- 5972dc6: `readOnlyHint: false` tells an agent that a tool changes something. Chrome 162 and the draft receive it as `effectHint: 'modifies'`.
+
 ## 0.12.0
 
 ### Minor Changes
