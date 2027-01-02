@@ -163,7 +163,9 @@ describe('tools()', () => {
       [{ readOnlyHint: true }, { effectHint: 'none' }],
       [{ consequentialHint: true, readOnlyHint: true }, { effectHint: 'consequential' }],
       [{ debugging: true, untrustedContentHint: true }, { audienceHint: 'developer', outputTrustHint: 'untrusted' }],
-      [{ readOnlyHint: false }, {}],
+      [{ readOnlyHint: false }, { effectHint: 'modifies' }],
+      [{ consequentialHint: true, readOnlyHint: false }, { effectHint: 'consequential' }],
+      [{ untrustedContentHint: true }, { outputTrustHint: 'untrusted' }],
     ])('sends %o with the enum hints of the draft', async (annotations, hints) => {
       const registerTool = vi.spyOn(window.toolManager!, 'registerTool')
       await tools({ a: { annotations, description: 'a', execute: () => 'a' } }).mount()

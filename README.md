@@ -265,6 +265,7 @@ Chrome 162 and the draft describe a tool with `effectHint`, `outputTrustHint` an
 | You write | Chrome 162 reads |
 | --- | --- |
 | `readOnlyHint: true` | `effectHint: 'none'` |
+| `readOnlyHint: false` | `effectHint: 'modifies'` |
 | `consequentialHint: true` | `effectHint: 'consequential'` |
 | `untrustedContentHint: true` | `outputTrustHint: 'untrusted'` |
 | `debugging: true` | `audienceHint: 'developer'` |
@@ -685,7 +686,8 @@ interpolation; a tool that navigates away before its result is delivered.
 
 Set `annotations: { untrustedContentHint: true }` on a tool that returns user
 content or anything fetched from elsewhere, and `readOnlyHint: true` on one that
-changes nothing — the second also skips `confirm`. There is also
+changes nothing — the second also skips `confirm`. Set `readOnlyHint: false` on one
+that changes something, such as a filter or a cart. There is also
 `consequentialHint`, for a tool that pays, books, deletes, or sends, and
 `debugging`.
 
