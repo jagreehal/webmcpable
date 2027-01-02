@@ -88,9 +88,10 @@ the draft use (`effectHint`, `outputTrustHint`, `audienceHint`,
 Only four annotations exist: `readOnlyHint`, `untrustedContentHint`,
 `consequentialHint`, and `debugging`. Set `untrustedContentHint` on any tool
 returning user content or fetched data, and `consequentialHint` on tools that
-pay, book, delete, or send. Leave it off navigation tools. Omit a hint rather
-than set it to `false`, and keep `readOnlyHint` and `consequentialHint` off the
-same tool.
+pay, book, delete, or send. Leave it off navigation tools. Set
+`readOnlyHint: false` on a tool that changes the page's state: Chrome 162 tells
+the agent it modifies something. Omit the other hints rather than set them to
+`false`, and keep `readOnlyHint: true` and `consequentialHint` off the same tool.
 
 ## What an agent sees, which is not what the page sees
 

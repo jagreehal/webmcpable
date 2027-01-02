@@ -16,6 +16,7 @@ type Infer<S> = S extends StandardSchemaV1
 export type ToolAnnotations = {
   consequentialHint?: boolean
   debugging?: boolean
+  /** `true`: the tool changes nothing. `false`: it changes something, such as the page's state. */
   readOnlyHint?: boolean
   untrustedContentHint?: boolean
 }
@@ -572,7 +573,7 @@ const holdReadiness = (): (() => void) => {
 
 /** The enum hints that replace the boolean ones in the draft and in Chrome 162. */
 const enumHints = (annotations: ToolAnnotations): WebMCP.ToolManagerAnnotations => ({
-  ...(annotations.readOnlyHint === true && { effectHint: 'none' }),
+  ...(annotations.readOnlyHint !== undefined && { effectHint: annotations.readOnlyHint ? 'none' : 'modifies' }),
   // After readOnlyHint, so a tool marked with both keeps the cautious hint.
   ...(annotations.consequentialHint === true && { effectHint: 'consequential' }),
   ...(annotations.untrustedContentHint === true && { outputTrustHint: 'untrusted' }),
