@@ -81,7 +81,7 @@
     "react": "19.2.8",
     "react-dom": "19.2.8",
     "svelte": "5.56.10",
-    "tsdown": "0.22.14",
+    "tsdown": "0.23.13",
     "typescript": "^5.9.3",
     "unrun": "^0.3.1",
     "vite": "8.2.2",
